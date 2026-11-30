@@ -4,7 +4,7 @@
     {
       "name": "verify-engine-pbt-on-save",
       "trigger": "PostFileSave",
-      "matcher": "^src/(shared|engine)/.*\\.ts$",
+      "matcher": "^src[\\\\/](shared|engine)[\\\\/].*\\.ts$",
       "action": {
         "type": "command",
         "command": "npx vitest run tests/properties --reporter=dot"
