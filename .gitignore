@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+.wrangler/
+
+# Environment variables
+.dev.vars
+.env
+.env*
+
+# Testing
+coverage/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Explicitly track .kiro/ for Kiroween verification
+!.kiro/
+!.kiro/**

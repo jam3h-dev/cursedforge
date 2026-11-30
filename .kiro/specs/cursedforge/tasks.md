@@ -1,0 +1,187 @@
+# CursedForge Implementation Tasks
+
+## Milestone 1: Shared Layer + Starter Presets (Day 1)
+
+- [ ] 1. Create `src/shared/schemas.ts` with Zod schemas for `RuleGraph`, `RuleNode`, `RuleEdge`
+  - [ ] 1.1 Define `RuleGraphSchema` with min/max player count validation
+  - [ ] 1.2 Define discriminated union `RuleNodeSchema` for 6 node types
+  - [ ] 1.3 Define `RuleEdgeSchema` with optional `pass`/`fail` label validation
+  - [ ] 1.4 Export TypeScript types via `z.infer<typeof RuleGraphSchema>`
+
+- [ ] 2. Create `src/shared/presets.ts` with 3 starter presets
+  - [ ] 2.1 Define `PRESET_SEANCE_OF_SUSPECTS` (classic 2-curse-gate flow)
+  - [ ] 2.2 Define `PRESET_HEXED_BLUFF` (reverse psychology variant)
+  - [ ] 2.3 Define `PRESET_CAULDRON_ROULETTE` (high-chaos multi-elimination)
+  - [ ] 2.4 Validate all presets parse via `RuleGraphSchema.parse()`
+
+- [ ] 3. Create `tests/properties/preset-integrity.property.test.ts` (Property 7)
+  - [ ] 3.1 Verify all 3 presets parse without throwing
+  - [ ] 3.2 Verify JSON round-trip serialization is lossless
+  - [ ] 3.3 Run 250 fast-check iterations per preset
+
+## Milestone 2: Engine Compiler + Deterministic Reducer (Day 1–2)
+
+- [ ] 4. Create `src/engine/compiler.ts` with `compileGraph()` and cycle analysis
+  - [ ] 4.1 Implement singleton `ritual_start` validation
+  - [ ] 4.2 Implement reachable `verdict_end` validation (BFS)
+  - [ ] 4.3 Implement exhaustive `curse_gate` outgoing edge validation
+  - [ ] 4.4 Implement cycle detection via Tarjan's SCC algorithm
+  - [ ] 4.5 Validate cycles contain at least one round-advancing node
+  - [ ] 4.6 Return `CompiledMachine` or `CompileError`
+
+- [ ] 5. Create `src/engine/prng.ts` with `mulberry32` seeded PRNG
+  - [ ] 5.1 Implement pure deterministic `mulberry32(seed)` function
+  - [ ] 5.2 Add unit tests verifying same seed produces same sequence
+
+- [ ] 6. Create `src/engine/reducer.ts` with `stepGame()` pure reducer
+  - [ ] 6.1 Implement `START_GAME` event handler (initialize state from compiled graph)
+  - [ ] 6.2 Implement `SUBMIT_PROMPT` event handler (store player submission)
+  - [ ] 6.3 Implement `CAST_VOTE` event handler (store player vote)
+  - [ ] 6.4 Implement `PHASE_TIMEOUT` event handler (apply AFK resolution)
+  - [ ] 6.5 Implement `ADVANCE_NODE` event handler (transition to next node)
+  - [ ] 6.6 Implement vote tie-breaking (`no_elimination`, `seeded_random`, `curse_all`)
+  - [ ] 6.7 Implement `curse_gate` condition evaluation (`cursed_majority`, `cursed_any`, `cursed_none`)
+  - [ ] 6.8 Enforce `maxSteps = maxRounds * (nodes.length + 2)` termination bound
+  - [ ] 6.9 Return NEW immutable `EngineState` (zero in-place mutations)
+
+- [ ] 7. Create `src/engine/verifier.ts` with `verifyRuleGraph()` PBT runner
+  - [ ] 7.1 Integrate `fast-check` to run all 7 properties
+  - [ ] 7.2 Return `VerificationReport` with shrunk counterexamples
+  - [ ] 7.3 Support optional `numRuns` parameter (default 250)
+
+- [ ] 8. Create `tests/properties/deterministic-replay.property.test.ts` (Property 1)
+  - [ ] 8.1 Generate valid event sequences via fast-check
+  - [ ] 8.2 Execute `stepGame` twice with identical inputs
+  - [ ] 8.3 Assert deeply equal final states
+
+- [ ] 9. Create `tests/properties/bounded-termination.property.test.ts` (Property 2)
+  - [ ] 9.1 Generate graphs with intentional cycles
+  - [ ] 9.2 Execute arbitrary event sequences up to `maxSteps`
+  - [ ] 9.3 Assert `phase === 'finished'` within bound
+
+- [ ] 10. Create `tests/properties/deadlock-freedom.property.test.ts` (Property 3)
+  - [ ] 10.1 Feed exclusively `PHASE_TIMEOUT` events from `START_GAME`
+  - [ ] 10.2 Assert monotonic progress without exceptions
+  - [ ] 10.3 Assert clean termination at `verdict_end`
+
+- [ ] 11. Create `tests/properties/curse-gate-totality.property.test.ts` (Property 4)
+  - [ ] 11.1 Generate arbitrary vote distributions (ties, abstentions)
+  - [ ] 11.2 Generate arbitrary `curse_gate` states
+  - [ ] 11.3 Assert `stepGame` resolves to valid next node ID
+
+## Milestone 3: Bots + Secret Redaction (Day 2)
+
+- [ ] 12. Create `src/engine/bots.ts` with `chooseBotAction()` and 4 personas
+  - [ ] 12.1 Implement **Wraith** persona (aggressive, early voter)
+  - [ ] 12.2 Implement **Ghoul** persona (passive, frequent abstentions)
+  - [ ] 12.3 Implement **Specter** persona (strategic, late voter)
+  - [ ] 12.4 Implement **Phantom** persona (chaotic, random accusations)
+  - [ ] 12.5 Seed persona RNG from `hash(state.seed, botId, state.round)`
+  - [ ] 12.6 Ensure all bot actions complete in <20ms
+
+- [ ] 13. Create `src/engine/projection.ts` with `projectClientSnapshot()`
+  - [ ] 13.1 Redact other players' `secretRole` fields
+  - [ ] 13.2 Redact `revealedAuthorId` for submissions until `phase === 'finished'`
+  - [ ] 13.3 Return `ClientRoomSnapshot` with player-specific view
+
+- [ ] 14. Create `tests/properties/bot-action-validity.property.test.ts` (Property 6)
+  - [ ] 14.1 Generate arbitrary non-terminal states awaiting bot input
+  - [ ] 14.2 Invoke `chooseBotAction()` for each persona
+  - [ ] 14.3 Assert emitted event is legal via `stepGame`
+
+- [ ] 15. Create `tests/properties/secret-redaction.property.test.ts` (Property 5)
+  - [ ] 15.1 Generate arbitrary states with `phase !== 'finished'`
+  - [ ] 15.2 Invoke `projectClientSnapshot(state, playerA)`
+  - [ ] 15.3 Assert `playerB`'s secrets are null/undefined
+
+## Milestone 4: Worker Layer + Durable Objects (Day 2–3)
+
+- [ ] 16. Create `src/worker/room-server.ts` with `ForgeRoomServer` Durable Object
+  - [ ] 16.1 Implement `partyserver` `Server` class interface
+  - [ ] 16.2 Initialize embedded SQLite schema for room persistence
+  - [ ] 16.3 Implement `onConnect()` with `sessionToken` authentication
+  - [ ] 16.4 Implement `onMessage()` with event validation and state updates
+  - [ ] 16.5 Implement `onAlarm()` for phase timeouts and bot turns
+  - [ ] 16.6 Broadcast `ClientRoomSnapshot` via `projectClientSnapshot()` before WebSocket send
+
+- [ ] 17. Create `src/worker/room-codes.ts` with 4-letter code generation
+  - [ ] 17.1 Generate collision-resistant uppercase codes (e.g., `GHST`)
+  - [ ] 17.2 Validate code format on join requests
+
+- [ ] 18. Create `src/worker/workers-ai.ts` with optional Tier 2 AI integration
+  - [ ] 18.1 Wrap `env.AI` calls with 1200ms timeout
+  - [ ] 18.2 Return flavor quip or fall back to Tier 1 on error/timeout
+  - [ ] 18.3 Ensure zero blocking of core game logic
+
+- [ ] 19. Create `tests/integration/room-lifecycle.test.ts`
+  - [ ] 19.1 Test room creation with solo + 3 bots
+  - [ ] 19.2 Test multi-player join via 4-letter code
+  - [ ] 19.3 Test tab reconnect via `sessionToken`
+  - [ ] 19.4 Test phase timeout auto-advancement
+
+## Milestone 5: Client Layer + Laboratory Editor (Day 3)
+
+- [ ] 20. Create `src/client/components/LaboratoryEditor.tsx` with @xyflow/react
+  - [ ] 20.1 Render custom 6 node types with Gothic styling
+  - [ ] 20.2 Implement preset dropdown switcher
+  - [ ] 20.3 Implement "⚡ Verify Stitch" button triggering Web Worker verification
+  - [ ] 20.4 Highlight compile errors and failing nodes in red
+
+- [ ] 21. Create `src/client/components/VerificationDrawer.tsx`
+  - [ ] 21.1 Display `VerificationReport` with 7 property results
+  - [ ] 21.2 Render shrunk counterexample with replay controls
+  - [ ] 21.3 Implement "💥 Inject Deadlock" button (mutate graph to trigger Property 2 failure)
+  - [ ] 21.4 Use `lucide-react` icons for pass/fail indicators
+
+- [ ] 22. Create `src/client/components/PartyRoomUI.tsx`
+  - [ ] 22.1 Implement "👻 Solo Play + 3 Haunted Bots" button
+  - [ ] 22.2 Implement room code input and join flow
+  - [ ] 22.3 Render `ClientRoomSnapshot` with phase/round display
+  - [ ] 22.4 Implement submission and voting UI with phase-specific forms
+  - [ ] 22.5 Display player roster with bot personas and cursed status
+
+- [ ] 23. Create `src/client/audio/sfx.ts` with procedural Web Audio SFX
+  - [ ] 23.1 Generate "phase advance" tone (rising oscillator)
+  - [ ] 23.2 Generate "curse applied" tone (descending distorted oscillator)
+  - [ ] 23.3 Generate "vote cast" tone (short blip)
+  - [ ] 23.4 Seed audio parameters from game state for reproducibility
+
+- [ ] 24. Create `src/client/workers/verifier.worker.ts`
+  - [ ] 24.1 Import `verifyRuleGraph` from `src/engine`
+  - [ ] 24.2 Execute PBT in Web Worker to avoid blocking UI
+  - [ ] 24.3 Post `VerificationReport` back to main thread
+
+## Milestone 6: Production Build + Deployment (Day 4)
+
+- [ ] 25. Run production build validation
+  - [ ] 25.1 Execute `npm run typecheck` (zero errors)
+  - [ ] 25.2 Execute `npm test` (all properties pass)
+  - [ ] 25.3 Execute `npm run build` (clean Vite + Worker build)
+
+- [ ] 26. Deploy to Cloudflare Workers
+  - [ ] 26.1 Configure custom domain `cursedforge.jam3h.dev` in Cloudflare dashboard
+  - [ ] 26.2 Execute `npm run deploy` (Wrangler deploy)
+  - [ ] 26.3 Verify `/api/health` returns `{ ok: true, service: "cursedforge" }`
+
+- [ ] 27. End-to-end multi-tab smoke test
+  - [ ] 27.1 Open tab A, create solo + 3 bots room
+  - [ ] 27.2 Open tab B, join via 4-letter code
+  - [ ] 27.3 Play through one full round with mixed human/bot players
+  - [ ] 27.4 Verify secret roles remain hidden until `verdict_end`
+
+- [ ] 28. Polish Devpost demo script
+  - [ ] 28.1 Write 60-second narration script
+  - [ ] 28.2 Record screen capture showing 10-second onboarding flow
+  - [ ] 28.3 Record verification drawer with intentional deadlock injection
+  - [ ] 28.4 Record multi-tab multiplayer with Haunted Bots
+
+## Optional Gate: Kiro Crew Workflow (Day 3 Stretch ONLY)
+
+- [ ] 29. If Milestones 1–5 deployed & green, create `.kiro/crew/forge-crew.md`
+  - [ ] 29.1 Define 3-agent crew: GraphDesigner, PropertyVerifier, BotTuner
+  - [ ] 29.2 Implement graph generation workflow via crew handoff
+  - [ ] 29.3 Document crew invocation in README
+
+---
+
+**Task Completion Tracking:** Mark tasks `[x]` as completed via Kiro CLI or manual editing.
