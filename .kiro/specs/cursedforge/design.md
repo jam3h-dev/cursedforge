@@ -29,28 +29,52 @@ flowchart LR
 
 ## Core TypeScript Interfaces
 
+## Core TypeScript Interfaces
+
 ### `RuleGraph` (src/shared/)
 
 ```typescript
+// From src/shared/schemas.ts (source of truth — always check there first)
+
 type RuleGraph = {
   id: string;
   name: string;
-  nodes: RuleNode[];
-  edges: RuleEdge[];
-  config: {
-    minPlayers: number; // 3..8
-    maxPlayers: number; // 3..8
-    maxRounds: number; // 5..20
-  };
+  tagline: string; // added in Milestone 1
+  nodes: RuleNode[]; // min 2
+  edges: RuleEdge[]; // min 1
+  config: RuleGraphConfig;
 };
 
+type RuleGraphConfig = {
+  minPlayers: number; // 3..8
+  maxPlayers: number; // 3..8, >= minPlayers
+  maxRounds: number;  // 1..20
+};
+
+type Position = { x: number; y: number }; // required by @xyflow/react v13
+
 type RuleNode =
-  | { type: 'ritual_start'; id: string; label: string }
-  | { type: 'role_deal'; id: string; label: string; roles: string[] }
-  | { type: 'prompt_phase'; id: string; label: string; prompt: string; timeoutSec: number }
-  | { type: 'vote_tally'; id: string; label: string; tieResolution: 'no_elimination' | 'seeded_random' | 'curse_all'; timeoutSec: number }
-  | { type: 'curse_gate'; id: string; label: string; condition: 'cursed_majority' | 'cursed_any' | 'cursed_none' }
-  | { type: 'verdict_end'; id: string; label: string; winCondition: 'cursed_win' | 'innocent_win' | 'chaos_draw' };
+  | { type: 'ritual_start'; id: string; label: string; position: Position }
+  | { type: 'role_deal'; id: string; label: string; position: Position;
+      roles: string[]; secretPrompt?: string }
+  | { type: 'prompt_phase'; id: string; label: string; position: Position;
+      prompt: string; timeoutSec: number; afkPolicy: AfkPolicy;
+      advancesRound: boolean } // default true
+  | { type: 'vote_tally'; id: string; label: string; position: Position;
+      tieResolution: TieResolution; timeoutSec: number; afkPolicy: AfkPolicy;
+      advancesRound: boolean } // default false
+  | { type: 'curse_gate'; id: string; label: string; position: Position;
+      condition: CurseCondition }
+  | { type: 'verdict_end'; id: string; label: string; position: Position;
+      winCondition: WinCondition };
+
+type AfkPolicy      = 'auto_random' | 'auto_abstain';
+type TieResolution  = 'no_elimination' | 'seeded_random' | 'curse_all';
+// Round-advancing guard conditions added so AFK-only games terminate:
+type CurseCondition = 'cursed_majority' | 'cursed_any' | 'cursed_none'
+                    | 'round_gte_max'   | 'alive_lte_two';
+type WinCondition   = 'cursed_win' | 'innocent_win' | 'highest_score' | 'chaos_draw';
+type BotPersona     = 'wraith' | 'ghoul' | 'specter' | 'phantom';
 
 type RuleEdge = {
   id: string;
@@ -147,20 +171,41 @@ type PropertyResult = {
 };
 ```
 
-### `ClientRoomSnapshot` (src/engine/)
+### `ClientRoomSnapshot` (src/engine/ projection, wire-safe)
 
 ```typescript
+// Wire-safe: no Set or Map — arrays only for JSON serialisation
 type ClientRoomSnapshot = {
-  roomCode: string;
-  phase: EngineState['phase'];
+  roomCode: string;        // 4-letter uppercase code
+  phase: 'lobby' | 'active' | 'finished';
+  currentNodeId: string;
   currentNodeLabel: string;
+  currentNodeType: 'ritual_start' | 'role_deal' | 'prompt_phase'
+                 | 'vote_tally' | 'curse_gate' | 'verdict_end';
   round: number;
-  myPlayer: Player; // includes my secretRole
-  otherPlayers: Omit<Player, 'secretRole'>[]; // secretRole redacted
-  submissions: Omit<Submission, 'revealedAuthorId'>[]; // authors hidden until finished
-  cursedPlayers: Set<string>;
+  stepCount: number;
+  players: WirePlayer[];
+  cursedPlayerIds: string[]; // NEVER Set on the wire
+  submissions: WireSubmission[];
   canSubmit: boolean;
   canVote: boolean;
+  winnerGroup: string | null;
+};
+
+type WirePlayer = {
+  id: string;
+  name: string;
+  isBot: boolean;
+  botPersona?: BotPersona;
+  secretRole: string | null; // null for other players (redacted by server)
+  isActive: boolean;
+  isCursed: boolean;
+};
+
+type WireSubmission = {
+  submissionId: string;
+  content: string;
+  revealedAuthorId: string | null; // null until phase === 'finished'
 };
 ```
 

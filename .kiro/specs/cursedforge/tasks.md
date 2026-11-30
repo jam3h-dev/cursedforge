@@ -2,22 +2,22 @@
 
 ## Milestone 1: Shared Layer + Starter Presets (Day 1)
 
-- [ ] 1. Create `src/shared/schemas.ts` with Zod schemas for `RuleGraph`, `RuleNode`, `RuleEdge`
-  - [ ] 1.1 Define `RuleGraphSchema` with min/max player count validation
-  - [ ] 1.2 Define discriminated union `RuleNodeSchema` for 6 node types
-  - [ ] 1.3 Define `RuleEdgeSchema` with optional `pass`/`fail` label validation
-  - [ ] 1.4 Export TypeScript types via `z.infer<typeof RuleGraphSchema>`
+- [x] 1. Create `src/shared/schemas.ts` with Zod schemas for `RuleGraph`, `RuleNode`, `RuleEdge`
+  - [x] 1.1 Define `RuleGraphSchema` with min/max player count validation
+  - [x] 1.2 Define discriminated union `RuleNodeSchema` for 6 node types
+  - [x] 1.3 Define `RuleEdgeSchema` with optional `pass`/`fail` label validation
+  - [x] 1.4 Export TypeScript types via `z.infer<typeof RuleGraphSchema>`
 
-- [ ] 2. Create `src/shared/presets.ts` with 3 starter presets
-  - [ ] 2.1 Define `PRESET_SEANCE_OF_SUSPECTS` (classic 2-curse-gate flow)
-  - [ ] 2.2 Define `PRESET_HEXED_BLUFF` (reverse psychology variant)
-  - [ ] 2.3 Define `PRESET_CAULDRON_ROULETTE` (high-chaos multi-elimination)
-  - [ ] 2.4 Validate all presets parse via `RuleGraphSchema.parse()`
+- [x] 2. Create `src/shared/presets.ts` with 3 starter presets
+  - [x] 2.1 Define `PRESET_SEANCE_OF_SUSPECTS` (classic 2-curse-gate flow)
+  - [x] 2.2 Define `PRESET_HEXED_BLUFF` (reverse psychology variant)
+  - [x] 2.3 Define `PRESET_CAULDRON_ROULETTE` (high-chaos multi-elimination)
+  - [x] 2.4 Validate all presets parse via `RuleGraphSchema.parse()`
 
-- [ ] 3. Create `tests/properties/preset-integrity.property.test.ts` (Property 7)
-  - [ ] 3.1 Verify all 3 presets parse without throwing
-  - [ ] 3.2 Verify JSON round-trip serialization is lossless
-  - [ ] 3.3 Run 250 fast-check iterations per preset
+- [x] 3. Create `tests/properties/preset-integrity.property.test.ts` (Property 7)
+  - [x] 3.1 Verify all 3 presets parse without throwing
+  - [x] 3.2 Verify JSON round-trip serialization is lossless
+  - [x] 3.3 Run 250 fast-check iterations per preset
 
 ## Milestone 2: Engine Compiler + Deterministic Reducer (Day 1–2)
 
