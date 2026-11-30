@@ -21,78 +21,78 @@
 
 ## Milestone 2: Engine Compiler + Deterministic Reducer (Day 1–2)
 
-- [ ] 4. Create `src/engine/compiler.ts` with `compileGraph()` and cycle analysis
-  - [ ] 4.1 Implement singleton `ritual_start` validation
-  - [ ] 4.2 Implement reachable `verdict_end` validation (BFS)
-  - [ ] 4.3 Implement exhaustive `curse_gate` outgoing edge validation
-  - [ ] 4.4 Implement cycle detection via Tarjan's SCC algorithm
-  - [ ] 4.5 Validate cycles contain at least one round-advancing node
-  - [ ] 4.6 Return `CompiledMachine` or `CompileError`
+- [x] 4. Create `src/engine/compiler.ts` with `compileGraph()` and cycle analysis
+  - [x] 4.1 Implement singleton `ritual_start` validation
+  - [x] 4.2 Implement reachable `verdict_end` validation (BFS)
+  - [x] 4.3 Implement exhaustive `curse_gate` outgoing edge validation
+  - [x] 4.4 Implement cycle detection via Tarjan's SCC algorithm
+  - [x] 4.5 Validate cycles contain at least one round-advancing node
+  - [x] 4.6 Return `CompiledMachine` or `CompileError`
 
-- [ ] 5. Create `src/engine/prng.ts` with `mulberry32` seeded PRNG
-  - [ ] 5.1 Implement pure deterministic `mulberry32(seed)` function
-  - [ ] 5.2 Add unit tests verifying same seed produces same sequence
+- [x] 5. Create `src/engine/prng.ts` with `mulberry32` seeded PRNG
+  - [x] 5.1 Implement pure deterministic `mulberry32(seed)` function
+  - [x] 5.2 Add unit tests verifying same seed produces same sequence
 
-- [ ] 6. Create `src/engine/reducer.ts` with `stepGame()` pure reducer
-  - [ ] 6.1 Implement `START_GAME` event handler (initialize state from compiled graph)
-  - [ ] 6.2 Implement `SUBMIT_PROMPT` event handler (store player submission)
-  - [ ] 6.3 Implement `CAST_VOTE` event handler (store player vote)
-  - [ ] 6.4 Implement `PHASE_TIMEOUT` event handler (apply AFK resolution)
-  - [ ] 6.5 Implement `ADVANCE_NODE` event handler (transition to next node)
-  - [ ] 6.6 Implement vote tie-breaking (`no_elimination`, `seeded_random`, `curse_all`)
-  - [ ] 6.7 Implement `curse_gate` condition evaluation (`cursed_majority`, `cursed_any`, `cursed_none`)
-  - [ ] 6.8 Enforce `maxSteps = maxRounds * (nodes.length + 2)` termination bound
-  - [ ] 6.9 Return NEW immutable `EngineState` (zero in-place mutations)
+- [x] 6. Create `src/engine/reducer.ts` with `stepGame()` pure reducer
+  - [x] 6.1 Implement `START_GAME` event handler (initialize state from compiled graph)
+  - [x] 6.2 Implement `SUBMIT_PROMPT` event handler (store player submission)
+  - [x] 6.3 Implement `CAST_VOTE` event handler (store player vote)
+  - [x] 6.4 Implement `PHASE_TIMEOUT` event handler (apply AFK resolution)
+  - [x] 6.5 Implement `ADVANCE_NODE` event handler (transition to next node)
+  - [x] 6.6 Implement vote tie-breaking (`no_elimination`, `seeded_random`, `curse_all`)
+  - [x] 6.7 Implement `curse_gate` condition evaluation (`cursed_majority`, `cursed_any`, `cursed_none`)
+  - [x] 6.8 Enforce `maxSteps = maxRounds * (nodes.length + 2)` termination bound
+  - [x] 6.9 Return NEW immutable `EngineState` (zero in-place mutations)
 
-- [ ] 7. Create `src/engine/verifier.ts` with `verifyRuleGraph()` PBT runner
-  - [ ] 7.1 Integrate `fast-check` to run all 7 properties
-  - [ ] 7.2 Return `VerificationReport` with shrunk counterexamples
-  - [ ] 7.3 Support optional `numRuns` parameter (default 250)
+- [x] 7. Create `src/engine/verifier.ts` with `verifyRuleGraph()` PBT runner
+  - [x] 7.1 Integrate `fast-check` to run all 7 properties
+  - [x] 7.2 Return `VerificationReport` with shrunk counterexamples
+  - [x] 7.3 Support optional `numRuns` parameter (default 250)
 
-- [ ] 8. Create `tests/properties/deterministic-replay.property.test.ts` (Property 1)
-  - [ ] 8.1 Generate valid event sequences via fast-check
-  - [ ] 8.2 Execute `stepGame` twice with identical inputs
-  - [ ] 8.3 Assert deeply equal final states
+- [x] 8. Create `tests/properties/deterministic-replay.property.test.ts` (Property 1)
+  - [x] 8.1 Generate valid event sequences via fast-check
+  - [x] 8.2 Execute `stepGame` twice with identical inputs
+  - [x] 8.3 Assert deeply equal final states
 
-- [ ] 9. Create `tests/properties/bounded-termination.property.test.ts` (Property 2)
-  - [ ] 9.1 Generate graphs with intentional cycles
-  - [ ] 9.2 Execute arbitrary event sequences up to `maxSteps`
-  - [ ] 9.3 Assert `phase === 'finished'` within bound
+- [x] 9. Create `tests/properties/bounded-termination.property.test.ts` (Property 2)
+  - [x] 9.1 Generate graphs with intentional cycles
+  - [x] 9.2 Execute arbitrary event sequences up to `maxSteps`
+  - [x] 9.3 Assert `phase === 'finished'` within bound
 
-- [ ] 10. Create `tests/properties/deadlock-freedom.property.test.ts` (Property 3)
-  - [ ] 10.1 Feed exclusively `PHASE_TIMEOUT` events from `START_GAME`
-  - [ ] 10.2 Assert monotonic progress without exceptions
-  - [ ] 10.3 Assert clean termination at `verdict_end`
+- [x] 10. Create `tests/properties/deadlock-freedom.property.test.ts` (Property 3)
+  - [x] 10.1 Feed exclusively `PHASE_TIMEOUT` events from `START_GAME`
+  - [x] 10.2 Assert monotonic progress without exceptions
+  - [x] 10.3 Assert clean termination at `verdict_end`
 
-- [ ] 11. Create `tests/properties/curse-gate-totality.property.test.ts` (Property 4)
-  - [ ] 11.1 Generate arbitrary vote distributions (ties, abstentions)
-  - [ ] 11.2 Generate arbitrary `curse_gate` states
-  - [ ] 11.3 Assert `stepGame` resolves to valid next node ID
+- [x] 11. Create `tests/properties/curse-gate-totality.property.test.ts` (Property 4)
+  - [x] 11.1 Generate arbitrary vote distributions (ties, abstentions)
+  - [x] 11.2 Generate arbitrary `curse_gate` states
+  - [x] 11.3 Assert `stepGame` resolves to valid next node ID
 
 ## Milestone 3: Bots + Secret Redaction (Day 2)
 
-- [ ] 12. Create `src/engine/bots.ts` with `chooseBotAction()` and 4 personas
-  - [ ] 12.1 Implement **Wraith** persona (aggressive, early voter)
-  - [ ] 12.2 Implement **Ghoul** persona (passive, frequent abstentions)
-  - [ ] 12.3 Implement **Specter** persona (strategic, late voter)
-  - [ ] 12.4 Implement **Phantom** persona (chaotic, random accusations)
-  - [ ] 12.5 Seed persona RNG from `hash(state.seed, botId, state.round)`
-  - [ ] 12.6 Ensure all bot actions complete in <20ms
+- [x] 12. Create `src/engine/bots.ts` with `chooseBotAction()` and 4 personas
+  - [x] 12.1 Implement **Wraith** persona (aggressive, early voter)
+  - [x] 12.2 Implement **Ghoul** persona (passive, frequent abstentions)
+  - [x] 12.3 Implement **Specter** persona (strategic, late voter)
+  - [x] 12.4 Implement **Phantom** persona (chaotic, random accusations)
+  - [x] 12.5 Seed persona RNG from `hash(state.seed, botId, state.round)`
+  - [x] 12.6 Ensure all bot actions complete in <20ms
 
-- [ ] 13. Create `src/engine/projection.ts` with `projectClientSnapshot()`
-  - [ ] 13.1 Redact other players' `secretRole` fields
-  - [ ] 13.2 Redact `revealedAuthorId` for submissions until `phase === 'finished'`
-  - [ ] 13.3 Return `ClientRoomSnapshot` with player-specific view
+- [x] 13. Create `src/engine/projection.ts` with `projectClientSnapshot()`
+  - [x] 13.1 Redact other players' `secretRole` fields
+  - [x] 13.2 Redact `revealedAuthorId` for submissions until `phase === 'finished'`
+  - [x] 13.3 Return `ClientRoomSnapshot` with player-specific view
 
-- [ ] 14. Create `tests/properties/bot-action-validity.property.test.ts` (Property 6)
-  - [ ] 14.1 Generate arbitrary non-terminal states awaiting bot input
-  - [ ] 14.2 Invoke `chooseBotAction()` for each persona
-  - [ ] 14.3 Assert emitted event is legal via `stepGame`
+- [x] 14. Create `tests/properties/bot-action-validity.property.test.ts` (Property 6)
+  - [x] 14.1 Generate arbitrary non-terminal states awaiting bot input
+  - [x] 14.2 Invoke `chooseBotAction()` for each persona
+  - [x] 14.3 Assert emitted event is legal via `stepGame`
 
-- [ ] 15. Create `tests/properties/secret-redaction.property.test.ts` (Property 5)
-  - [ ] 15.1 Generate arbitrary states with `phase !== 'finished'`
-  - [ ] 15.2 Invoke `projectClientSnapshot(state, playerA)`
-  - [ ] 15.3 Assert `playerB`'s secrets are null/undefined
+- [x] 15. Create `tests/properties/secret-redaction.property.test.ts` (Property 5)
+  - [x] 15.1 Generate arbitrary states with `phase !== 'finished'`
+  - [x] 15.2 Invoke `projectClientSnapshot(state, playerA)`
+  - [x] 15.3 Assert `playerB`'s secrets are null/undefined
 
 ## Milestone 4: Worker Layer + Durable Objects (Day 2–3)
 

@@ -231,6 +231,12 @@ export const ClientRoomSnapshotSchema = z.object({
   canSubmit: z.boolean(),
   canVote: z.boolean(),
   winnerGroup: z.string().nullable(),
+  /**
+   * Active prompt text for `prompt_phase` nodes.
+   * Lets joining clients render the current prompt directly from the snapshot
+   * without needing the full RuleGraph. Null for all other node types.
+   */
+  promptText: z.string().nullable().optional(),
 });
 export type ClientRoomSnapshot = z.infer<typeof ClientRoomSnapshotSchema>;
 

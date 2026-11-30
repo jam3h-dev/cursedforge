@@ -2,8 +2,6 @@
  * tests/properties/preset-integrity.property.test.ts
  * Property 7 — RuleGraph Serialisation & Preset Integrity
  *
- * Scope: src/shared only (no src/engine — compileGraph ships in Milestone 2).
- *
  * Covers:
  *   3.1  All 3 STARTER_PRESETS pass RuleGraphSchema.parse() without throwing.
  *   3.2  All 3 STARTER_PRESETS round-trip losslessly via JSON.parse(JSON.stringify()).
@@ -13,6 +11,8 @@
  *            with success===false and non-empty error.issues.
  *        (c) Structural completeness: singleton ritual_start, ≥1 verdict_end,
  *            every curse_gate has exact 'pass' + 'fail' edges.
+ *   3.4  (Milestone 2) verifyRuleGraph(preset, { numRuns: 100 }).overallPassed === true
+ *        for all 3 STARTER_PRESETS.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -28,6 +28,7 @@ import {
   PRESET_HEXED_BLUFF,
   PRESET_CAULDRON_ROULETTE,
 } from '../../src/shared/index.js';
+import { verifyRuleGraph } from '../../src/engine/index.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -414,4 +415,20 @@ describe('Task 3.3c — Property: invalid mutations fail safeParse() with issues
       { numRuns: 250 },
     );
   });
+});
+
+// ---------------------------------------------------------------------------
+// Task 3.4 (Milestone 2) — verifyRuleGraph passes on all starter presets
+// ---------------------------------------------------------------------------
+
+describe('Task 3.4 — verifyRuleGraph passes for all 3 starter presets', () => {
+  for (const preset of STARTER_PRESETS) {
+    it(`[${preset.name}] verifyRuleGraph overallPassed === true`, () => {
+      const report = verifyRuleGraph(preset, { numRuns: 100 });
+      expect(report.overallPassed).toBe(true);
+      for (const prop of report.properties) {
+        expect(prop.passed, `${prop.name} failed`).toBe(true);
+      }
+    });
+  }
 });
