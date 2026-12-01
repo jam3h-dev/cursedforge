@@ -96,60 +96,60 @@
 
 ## Milestone 4: Worker Layer + Durable Objects (Day 2–3)
 
-- [ ] 16. Create `src/worker/room-server.ts` with `ForgeRoomServer` Durable Object
-  - [ ] 16.1 Implement `partyserver` `Server` class interface
-  - [ ] 16.2 Initialize embedded SQLite schema for room persistence
-  - [ ] 16.3 Implement `onConnect()` with `sessionToken` authentication
-  - [ ] 16.4 Implement `onMessage()` with event validation and state updates
-  - [ ] 16.5 Implement `onAlarm()` for phase timeouts and bot turns
-  - [ ] 16.6 Broadcast `ClientRoomSnapshot` via `projectClientSnapshot()` before WebSocket send
+- [x] 16. Create `src/worker/room-server.ts` with `ForgeRoomServer` Durable Object
+  - [x] 16.1 Implement `partyserver` `Server` class interface
+  - [x] 16.2 Initialize embedded SQLite schema for room persistence
+  - [x] 16.3 Implement `onConnect()` with `sessionToken` authentication
+  - [x] 16.4 Implement `onMessage()` with event validation and state updates
+  - [x] 16.5 Implement `onAlarm()` for phase timeouts and bot turns
+  - [x] 16.6 Broadcast `ClientRoomSnapshot` via `projectClientSnapshot()` before WebSocket send
 
-- [ ] 17. Create `src/worker/room-codes.ts` with 4-letter code generation
-  - [ ] 17.1 Generate collision-resistant uppercase codes (e.g., `GHST`)
-  - [ ] 17.2 Validate code format on join requests
+- [x] 17. Create `src/worker/room-codes.ts` with 4-letter code generation
+  - [x] 17.1 Generate collision-resistant uppercase codes (e.g., `GHST`)
+  - [x] 17.2 Validate code format on join requests
 
-- [ ] 18. Create `src/worker/workers-ai.ts` with optional Tier 2 AI integration
-  - [ ] 18.1 Wrap `env.AI` calls with 1200ms timeout
-  - [ ] 18.2 Return flavor quip or fall back to Tier 1 on error/timeout
-  - [ ] 18.3 Ensure zero blocking of core game logic
+- [x] 18. Create `src/worker/workers-ai.ts` with optional Tier 2 AI integration
+  - [x] 18.1 Wrap `env.AI` calls with 1200ms timeout
+  - [x] 18.2 Return flavor quip or fall back to Tier 1 on error/timeout
+  - [x] 18.3 Ensure zero blocking of core game logic
 
-- [ ] 19. Create `tests/integration/room-lifecycle.test.ts`
-  - [ ] 19.1 Test room creation with solo + 3 bots
-  - [ ] 19.2 Test multi-player join via 4-letter code
-  - [ ] 19.3 Test tab reconnect via `sessionToken`
-  - [ ] 19.4 Test phase timeout auto-advancement
+- [x] 19. Create `tests/integration/room-lifecycle.test.ts`
+  - [x] 19.1 Test room creation with solo + 3 bots
+  - [x] 19.2 Test multi-player join via 4-letter code
+  - [x] 19.3 Test tab reconnect via `sessionToken`
+  - [x] 19.4 Test phase timeout auto-advancement
 
 ## Milestone 5: Client Layer + Laboratory Editor (Day 3)
 
-- [ ] 20. Create `src/client/components/LaboratoryEditor.tsx` with @xyflow/react
-  - [ ] 20.1 Render custom 6 node types with Gothic styling
-  - [ ] 20.2 Implement preset dropdown switcher
-  - [ ] 20.3 Implement "⚡ Verify Stitch" button triggering Web Worker verification
-  - [ ] 20.4 Highlight compile errors and failing nodes in red
+- [x] 20. Create `src/client/components/LaboratoryEditor.tsx` with @xyflow/react
+  - [x] 20.1 Render custom 6 node types with Gothic styling
+  - [x] 20.2 Implement preset dropdown switcher
+  - [x] 20.3 Implement "⚡ Verify Stitch" button triggering Web Worker verification
+  - [x] 20.4 Highlight compile errors and failing nodes in red
 
-- [ ] 21. Create `src/client/components/VerificationDrawer.tsx`
-  - [ ] 21.1 Display `VerificationReport` with 7 property results
-  - [ ] 21.2 Render shrunk counterexample with replay controls
-  - [ ] 21.3 Implement "💥 Inject Deadlock" button (mutate graph to trigger Property 2 failure)
-  - [ ] 21.4 Use `lucide-react` icons for pass/fail indicators
+- [x] 21. Create `src/client/components/VerificationDrawer.tsx`
+  - [x] 21.1 Display `VerificationReport` with 7 property results
+  - [x] 21.2 Render shrunk counterexample with replay controls
+  - [x] 21.3 Implement "💥 Inject Deadlock" button (mutate graph to trigger Property 2 failure)
+  - [x] 21.4 Use `lucide-react` icons for pass/fail indicators
 
-- [ ] 22. Create `src/client/components/PartyRoomUI.tsx`
-  - [ ] 22.1 Implement "👻 Solo Play + 3 Haunted Bots" button
-  - [ ] 22.2 Implement room code input and join flow
-  - [ ] 22.3 Render `ClientRoomSnapshot` with phase/round display
-  - [ ] 22.4 Implement submission and voting UI with phase-specific forms
-  - [ ] 22.5 Display player roster with bot personas and cursed status
+- [x] 22. Create `src/client/components/PartyRoomUI.tsx`
+  - [x] 22.1 Implement "👻 Solo Play + 3 Haunted Bots" button
+  - [x] 22.2 Implement room code input and join flow
+  - [x] 22.3 Render `ClientRoomSnapshot` with phase/round display
+  - [x] 22.4 Implement submission and voting UI with phase-specific forms
+  - [x] 22.5 Display player roster with bot personas and cursed status
 
-- [ ] 23. Create `src/client/audio/sfx.ts` with procedural Web Audio SFX
-  - [ ] 23.1 Generate "phase advance" tone (rising oscillator)
-  - [ ] 23.2 Generate "curse applied" tone (descending distorted oscillator)
-  - [ ] 23.3 Generate "vote cast" tone (short blip)
-  - [ ] 23.4 Seed audio parameters from game state for reproducibility
+- [x] 23. Create `src/client/audio/sfx.ts` with procedural Web Audio SFX
+  - [x] 23.1 Generate "phase advance" tone (rising oscillator)
+  - [x] 23.2 Generate "curse applied" tone (descending distorted oscillator)
+  - [x] 23.3 Generate "vote cast" tone (short blip)
+  - [x] 23.4 Seed audio parameters from game state for reproducibility
 
-- [ ] 24. Create `src/client/workers/verifier.worker.ts`
-  - [ ] 24.1 Import `verifyRuleGraph` from `src/engine`
-  - [ ] 24.2 Execute PBT in Web Worker to avoid blocking UI
-  - [ ] 24.3 Post `VerificationReport` back to main thread
+- [x] 24. Create `src/client/workers/verifier.worker.ts`
+  - [x] 24.1 Import `verifyRuleGraph` from `src/engine`
+  - [x] 24.2 Execute PBT in Web Worker to avoid blocking UI
+  - [x] 24.3 Post `VerificationReport` back to main thread
 
 ## Milestone 6: Production Build + Deployment (Day 4)
 

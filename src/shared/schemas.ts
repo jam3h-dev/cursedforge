@@ -237,6 +237,16 @@ export const ClientRoomSnapshotSchema = z.object({
    * without needing the full RuleGraph. Null for all other node types.
    */
   promptText: z.string().nullable().optional(),
+  /**
+   * Unix timestamp (ms) when the current phase expires.
+   * Null means no deadline (e.g. lobby, finished, or bot-only phase).
+   */
+  deadlineMs: z.number().nullable().optional(),
+  /**
+   * Player id of the room host (first human to join).
+   * Null in lobby before any player connects.
+   */
+  hostPlayerId: z.string().nullable().optional(),
 });
 export type ClientRoomSnapshot = z.infer<typeof ClientRoomSnapshotSchema>;
 
@@ -254,6 +264,8 @@ export const ClientToServerMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('START_GAME'),
     seed: z.number().int().min(1),
     botCount: z.number().int().min(0).max(7),
+    /** Optional custom graph from the Laboratory Editor. Validated server-side via compileGraph. */
+    graph: z.unknown().optional(),
   }),
   z.object({
     type: z.literal('SUBMIT_PROMPT'),

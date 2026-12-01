@@ -1,30 +1,24 @@
 /**
- * Server-authoritative ForgeRoomServer Durable Object
- * Embedded SQLite persistence, onAlarm() timers, secret redaction
+ * src/worker/index.ts
+ * Cloudflare Worker entry point.
+ *
+ * Routes:
+ *   GET  /api/health  → { ok: true, service: 'cursedforge' }
+ *   POST /api/rooms   → { roomCode: string }
+ *   /parties/*        → routePartykitRequest → ForgeRoomServer Durable Object
+ *   *                 → env.ASSETS.fetch (SPA fallback)
  */
 
-import type { Server, Connection } from 'partyserver';
 import { routePartykitRequest } from 'partyserver';
+import { generateRoomCode } from './room-codes.js';
+import type { AiBinding } from './workers-ai.js';
+
+export { ForgeRoomServer } from './room-server.js';
 
 export interface Env {
   ForgeRoomServer: DurableObjectNamespace;
   ASSETS: Fetcher;
-  AI?: Fetcher;
-}
-
-export class ForgeRoomServer implements DurableObject {
-  private state: DurableObjectState;
-  private env: Env;
-
-  constructor(state: DurableObjectState, env: Env) {
-    this.state = state;
-    this.env = env;
-  }
-
-  async fetch(request: Request): Promise<Response> {
-    // Minimal stub - full implementation in Milestone 4
-    return new Response('ForgeRoomServer stub', { status: 200 });
-  }
+  AI?: AiBinding;
 }
 
 export default {
@@ -32,13 +26,19 @@ export default {
     const url = new URL(request.url);
 
     // Health check
-    if (url.pathname === '/api/health') {
+    if (request.method === 'GET' && url.pathname === '/api/health') {
       return Response.json({ ok: true, service: 'cursedforge' });
     }
 
-    // Party room routing
+    // Room creation — returns a fresh 4-letter code
+    if (request.method === 'POST' && url.pathname === '/api/rooms') {
+      const roomCode = generateRoomCode();
+      return Response.json({ roomCode });
+    }
+
+    // Party room routing → ForgeRoomServer Durable Object
     if (url.pathname.startsWith('/parties/')) {
-      const response = await routePartykitRequest(request, env);
+      const response = await routePartykitRequest(request, env as unknown as Record<string, unknown>);
       if (response) return response;
     }
 

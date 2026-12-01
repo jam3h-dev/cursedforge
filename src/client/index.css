@@ -1,1 +1,36 @@
 @import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+/* Gothic Arcane Laboratory — custom canvas overrides */
+.react-flow__background {
+  background-color: #09090b;
+}
+
+.react-flow__controls {
+  background: #18181b;
+  border: 1px solid #3f3f46;
+  border-radius: 8px;
+}
+
+.react-flow__controls-button {
+  background: #18181b;
+  border-bottom: 1px solid #3f3f46;
+  color: #a1a1aa;
+}
+
+.react-flow__controls-button:hover {
+  background: #27272a;
+}
+
+.react-flow__edge-path {
+  stroke: #8b5cf6;
+}
+
+.react-flow__edge.animated .react-flow__edge-path {
+  stroke-dasharray: 5;
+  animation: dashdraw 0.5s linear infinite;
+}
+
+@keyframes dashdraw {
+  to { stroke-dashoffset: -10; }
+}
