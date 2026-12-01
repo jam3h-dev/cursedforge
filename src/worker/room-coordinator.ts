@@ -426,6 +426,11 @@ export class RoomCoordinator {
     if (sessionToken) {
       const existingPlayerId = room.sessions.get(sessionToken);
       if (existingPlayerId) {
+        const existingLobbyPlayer = room.lobbyPlayers.get(existingPlayerId);
+        if (existingLobbyPlayer && (room.engineState?.phase ?? 'lobby') === 'lobby' && playerName.trim()) {
+          room.lobbyPlayers.set(existingPlayerId, { ...existingLobbyPlayer, name: playerName.trim() });
+          this.saveRoom();
+        }
         this.bindConn(conn, existingPlayerId);
         conn.send(JSON.stringify({ type: 'SESSION_TOKEN', token: sessionToken, playerId: existingPlayerId } satisfies ServerToClientMessage));
         this.sendSnapshot(connections, roomCode);

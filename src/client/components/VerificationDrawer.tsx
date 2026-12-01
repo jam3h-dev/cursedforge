@@ -138,14 +138,19 @@ function PropertyCard({
   result: SerializableVerificationReport['properties'][number];
   onHighlightNode?: (nodeId: string | null) => void;
 }) {
-  const hasCe = !result.passed && result.counterexample != null;
+  const hasCe =
+    !result.passed &&
+    typeof result.counterexample === 'object' &&
+    result.counterexample !== null &&
+    'summary' in result.counterexample;
   const ce = hasCe ? (result.counterexample as ShrunkCounterexample) : null;
+  const isSkipped = !result.passed && !hasCe && result.runs === 0;
 
   // Fix 3: auto-expand when failing — initialise from current result, sync on change
-  const [expanded, setExpanded] = useState(() => !result.passed && hasCe);
+  const [expanded, setExpanded] = useState(() => hasCe);
   useEffect(() => {
-    if (!result.passed && hasCe) setExpanded(true);
-  }, [result.passed, hasCe]);
+    setExpanded(hasCe);
+  }, [hasCe]);
 
   return (
     <div className={`rounded-lg border p-3 transition-colors ${
@@ -161,7 +166,7 @@ function PropertyCard({
           <span className="text-xs font-medium text-zinc-200 leading-tight">{result.name}</span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <span className="text-xs text-zinc-500">{result.runs} runs</span>
+          <span className="text-xs text-zinc-500">{isSkipped ? 'skipped' : `${result.runs} runs`}</span>
           {hasCe && (
             <button onClick={() => setExpanded((e) => !e)}
               className="text-xs text-red-400 hover:text-red-300 underline transition-colors">
@@ -206,7 +211,9 @@ export function VerificationDrawer({ report, loading, onHighlightNode, onClose }
           </div>
         ) : report ? (
           <div className={`flex items-center gap-2 text-sm font-medium ${passed ? 'text-emerald-400' : 'text-red-400'}`}>
-            {passed ? '✅' : '❌'} {passCount}/{totalCount} Properties {passed ? 'Verified' : 'Failed'}
+            {passed
+              ? `✅ ${passCount}/${totalCount} Properties Verified`
+              : `❌ ${passCount}/${totalCount} Passed · ${totalCount - passCount} Failed`}
             {report.durationMs > 0 && (
               <span className="text-xs text-zinc-500 font-normal ml-auto">{report.durationMs}ms</span>
             )}

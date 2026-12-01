@@ -42,6 +42,36 @@ interface PartyRoomUIProps {
 // ---------------------------------------------------------------------------
 
 function sessionKey(roomCode: string) { return `cf_token_${roomCode}`; }
+function nameKey() { return 'cf_player_name'; }
+
+/** Retrieve or generate & persist a unique per-tab handle in sessionStorage. */
+function getStoredName(): string {
+  const existing = sessionStorage.getItem(nameKey());
+  if (existing && existing.trim().length > 0) return existing;
+  const generated = `Mortal-${Math.floor(100 + Math.random() * 900)}`;
+  sessionStorage.setItem(nameKey(), generated);
+  return generated;
+}
+
+/** Render a safe cross-platform avatar emoji for a player. */
+function playerAvatar(isBot: boolean, botPersona?: BotPersona | null, name?: string): string {
+  if (!isBot) return '🧑';
+  // Avoid newer Unicode emojis (🌫️, 🫧, 🫥) that render as tofu on Windows
+  const SAFE_PERSONA_EMOJI: Record<BotPersona, string> = {
+    wraith: '👻',
+    ghoul: '💀',
+    specter: '👁️',
+    phantom: '👻',
+  };
+  if (botPersona && botPersona in SAFE_PERSONA_EMOJI) return SAFE_PERSONA_EMOJI[botPersona]!;
+  void name;
+  return '🤖';
+}
+
+/** Strip a leading "[Round N] " prefix injected by the Specter bot persona. */
+function stripRoundPrefix(text: string): string {
+  return text.replace(/^\[Round \d+\]\s*/, '');
+}
 
 const PERSONA_COLORS: Record<BotPersona, string> = {
   wraith: 'text-red-400',
@@ -51,7 +81,7 @@ const PERSONA_COLORS: Record<BotPersona, string> = {
 };
 
 const PERSONA_EMOJI: Record<BotPersona, string> = {
-  wraith: '👻', ghoul: '🧟', specter: '🌫️', phantom: '🫧',
+  wraith: '👻', ghoul: '💀', specter: '👁️', phantom: '👻',
 };
 
 function CountdownBar({ deadlineMs }: { deadlineMs: number | null | undefined }) {
@@ -97,6 +127,8 @@ export function PartyRoomUI({ roomCode, initialGraph, autoStart, onReturnToLab }
   const [status, setStatus] = useState<'connecting' | 'connected' | 'error'>('connecting');
   const [copied, setCopied] = useState(false);
   const [roomError, setRoomError] = useState<string | null>(null);
+  const [connTimedOut, setConnTimedOut] = useState(false);
+  const [nicknameDraft, setNicknameDraft] = useState(() => getStoredName());
 
   // Fix 1: ref updated synchronously in message handler (no stale closure)
   const myPlayerIdRef = useRef<string | null>(null);
@@ -123,7 +155,9 @@ export function PartyRoomUI({ roomCode, initialGraph, autoStart, onReturnToLab }
 
     ws.addEventListener('open', () => {
       setStatus('connected');
-      send({ type: 'JOIN', playerName: 'You', sessionToken: existing ?? undefined });
+      const storedName = getStoredName();
+      const defaultName = autoStart && !sessionStorage.getItem(sessionKey(roomCode)) ? storedName : storedName;
+      send({ type: 'JOIN', playerName: defaultName, sessionToken: existing ?? undefined });
     });
 
     ws.addEventListener('message', (ev: MessageEvent<string>) => {
@@ -193,6 +227,13 @@ export function PartyRoomUI({ roomCode, initialGraph, autoStart, onReturnToLab }
     }
   }, [autoStart, snapshot, myPlayerId, initialGraph, send]);
 
+  // Fix 4: 6-second connection timeout — show retry UI if still no snapshot
+  useEffect(() => {
+    if (snapshot !== null) return; // already connected
+    const id = setTimeout(() => setConnTimedOut(true), 6000);
+    return () => clearTimeout(id);
+  }, [snapshot]);
+
   const copyCode = () => {
     void navigator.clipboard.writeText(roomCode);
     setCopied(true);
@@ -216,8 +257,60 @@ export function PartyRoomUI({ roomCode, initialGraph, autoStart, onReturnToLab }
   if (status === 'connecting' || !snapshot) {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-4 text-zinc-400">
-        <div className="text-2xl animate-spin">⚡</div>
-        <div>Connecting to room <span className="font-mono text-zinc-200">{roomCode}</span>…</div>
+        {!connTimedOut ? (
+          <>
+            <div className="text-2xl animate-spin">⚡</div>
+            <div>Connecting to room <span className="font-mono text-zinc-200">{roomCode}</span>…</div>
+          </>
+        ) : (
+          <>
+            <div className="text-2xl">⏳</div>
+            <div className="text-center max-w-xs">
+              <div className="text-zinc-200 font-medium mb-1">Connection taking longer than expected</div>
+              <div className="text-xs text-zinc-500">WebSocket may be blocked or the server is still warming up.</div>
+            </div>
+            <div className="flex gap-3 mt-2">
+              <button
+                onClick={() => {
+                  setConnTimedOut(false);
+                  socketRef.current?.close();
+                  // remount by toggling — parent holds roomCode so a re-key would work;
+                  // simplest approach: reload the socket directly
+                  const existing = sessionStorage.getItem(sessionKey(roomCode));
+                  const ws = new PartySocket({ host: window.location.host, party: 'forge-room-server', room: roomCode });
+                  socketRef.current = ws;
+                  ws.addEventListener('open', () => {
+                    setStatus('connected');
+                    const defaultName = getStoredName();
+                    send({ type: 'JOIN', playerName: defaultName, sessionToken: existing ?? undefined });
+                  });
+                  ws.addEventListener('message', (ev: MessageEvent<string>) => {
+                    const msg = JSON.parse(ev.data) as ServerToClientMessage;
+                    if (msg.type === 'SESSION_TOKEN') {
+                      sessionStorage.setItem(sessionKey(roomCode), msg.token);
+                      myPlayerIdRef.current = msg.playerId;
+                      setMyPlayerId(msg.playerId);
+                      return;
+                    }
+                    if (msg.type === 'SNAPSHOT') {
+                      setSnapshot(msg.snapshot);
+                      setRoomError(null);
+                    }
+                    if (msg.type === 'ERROR') setRoomError(msg.message);
+                  });
+                  ws.addEventListener('error', () => setStatus('error'));
+                }}
+                className="px-4 py-2 rounded-lg bg-violet-700 hover:bg-violet-600 text-white text-sm font-medium border border-violet-500 transition-colors"
+              >
+                🔄 Retry Connection
+              </button>
+              <button onClick={onReturnToLab}
+                className="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-sm border border-zinc-700 transition-colors">
+                ← Back to Lab
+              </button>
+            </div>
+          </>
+        )}
       </div>
     );
   }
@@ -252,6 +345,35 @@ export function PartyRoomUI({ roomCode, initialGraph, autoStart, onReturnToLab }
           {copied && <span className="text-xs text-emerald-400">Copied!</span>}
         </div>
 
+        {/* Compact inline nickname editor */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const trimmed = nicknameDraft.trim().slice(0, 32);
+            if (!trimmed) return;
+            sessionStorage.setItem(nameKey(), trimmed);
+            const tok = sessionStorage.getItem(sessionKey(roomCode)) ?? undefined;
+            send({ type: 'JOIN', playerName: trimmed, sessionToken: tok });
+          }}
+          className="flex items-center gap-2 w-full"
+        >
+          <span className="text-xs text-zinc-500 shrink-0">Your Name</span>
+          <input
+            value={nicknameDraft}
+            onChange={(e) => setNicknameDraft(e.target.value)}
+            maxLength={32}
+            placeholder="Mortal-101"
+            className="flex-1 px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-zinc-200 focus:outline-none focus:border-violet-500"
+          />
+          <button
+            type="submit"
+            disabled={!nicknameDraft.trim()}
+            className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-xs text-zinc-200 border border-zinc-700 transition-colors"
+          >
+            Save
+          </button>
+        </form>
+
         <div className="w-full bg-zinc-900 rounded-xl border border-zinc-800 overflow-hidden">
           <div className="px-4 py-2 border-b border-zinc-800 text-xs font-semibold text-zinc-500 uppercase tracking-wider flex items-center gap-2">
             <Users size={12} /> Players ({snapshot.players.length})
@@ -259,7 +381,7 @@ export function PartyRoomUI({ roomCode, initialGraph, autoStart, onReturnToLab }
           {snapshot.players.map((p) => (
             <div key={p.id} className="flex items-center gap-3 px-4 py-2.5 border-b border-zinc-800/50 last:border-0">
               <div className="w-7 h-7 rounded-full bg-zinc-800 flex items-center justify-center text-sm">
-                {p.isBot ? (PERSONA_EMOJI[p.botPersona as BotPersona] ?? '🤖') : '🧑'}
+                {playerAvatar(p.isBot, p.botPersona as BotPersona | null)}
               </div>
               <div className="flex-1">
                 <div className="text-sm text-zinc-200">{p.name}</div>
@@ -332,7 +454,7 @@ export function PartyRoomUI({ roomCode, initialGraph, autoStart, onReturnToLab }
           {snapshot.players.map((p) => (
             <div key={p.id} className="flex items-center gap-3 px-4 py-3 border-b border-zinc-800/50 last:border-0">
               <div className="w-7 h-7 rounded-full bg-zinc-800 flex items-center justify-center text-sm">
-                {p.isBot ? (PERSONA_EMOJI[p.botPersona as BotPersona] ?? '🤖') : '🧑'}
+                {playerAvatar(p.isBot, p.botPersona as BotPersona | null)}
               </div>
               <div className="flex-1">
                 <div className="text-sm text-zinc-200">{p.name}</div>
@@ -431,7 +553,7 @@ export function PartyRoomUI({ roomCode, initialGraph, autoStart, onReturnToLab }
                   ? 'bg-red-950/20 border-red-800/30 text-red-300'
                   : 'bg-zinc-900/60 border-zinc-800/50 text-zinc-300'
               }`}>
-              <span>{p.isBot ? (PERSONA_EMOJI[p.botPersona as BotPersona] ?? '🤖') : '🧑'}</span>
+              <span>{playerAvatar(p.isBot, p.botPersona as BotPersona | null)}</span>
               <div className="flex-1 min-w-0">
                 <div className="truncate">{p.name}</div>
                 <div className={`text-[10px] ${p.id === myPlayerId ? 'text-emerald-400' : 'text-zinc-600'}`}>
@@ -500,10 +622,10 @@ export function PartyRoomUI({ roomCode, initialGraph, autoStart, onReturnToLab }
 
             {snapshot.submissions.length > 0 && (
               <div className="space-y-2 mb-4">
-                {snapshot.submissions.map((sub) => (
+                {snapshot.submissions.map((sub, idx) => (
                   <div key={sub.submissionId} className="px-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700">
-                    <div className="text-xs text-zinc-500 mb-0.5">{sub.submissionId}</div>
-                    <div className="text-sm text-zinc-300 italic">"{sub.content}"</div>
+                    <div className="text-xs text-zinc-500 mb-0.5">Testimony #{idx + 1}</div>
+                    <div className="text-sm text-zinc-300 italic">"{stripRoundPrefix(sub.content)}"</div>
                   </div>
                 ))}
               </div>
@@ -525,7 +647,7 @@ export function PartyRoomUI({ roomCode, initialGraph, autoStart, onReturnToLab }
                       disabled={p.id === myPlayerId && voteTargets.length > 1}
                       className="flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-800 hover:bg-blue-900/40 disabled:opacity-30 border border-zinc-700 hover:border-blue-700 text-xs text-zinc-300 transition-colors text-left"
                     >
-                      <span>{p.isBot ? (PERSONA_EMOJI[p.botPersona as BotPersona] ?? '🤖') : '🧑'}</span>
+                      <span>{playerAvatar(p.isBot, p.botPersona as BotPersona | null)}</span>
                       <span className="truncate">{p.name}</span>
                     </button>
                   ))}

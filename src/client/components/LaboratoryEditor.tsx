@@ -28,7 +28,7 @@ import {
   type NodeProps,
   type Connection,
 } from '@xyflow/react';
-import { Zap, Skull, Users, DoorOpen, ChevronDown, Plus, Trash2 } from 'lucide-react';
+import { DoorOpen, ChevronDown, Plus, Trash2 } from 'lucide-react';
 import {
   PRESET_SEANCE_OF_SUSPECTS,
   PRESET_HEXED_BLUFF,
@@ -242,7 +242,7 @@ function InspectorPanel({ node, onClose, onUpdate, onDelete }: InspectorPanelPro
   }
 
   return (
-    <div className="absolute bottom-4 left-4 w-76 bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl p-4 z-30 max-h-[70vh] overflow-y-auto">
+    <div className="absolute top-16 left-4 w-76 bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl p-4 z-30 max-h-[70vh] overflow-y-auto">
       <div className="flex items-center justify-between mb-3">
         <div className="text-xs font-semibold text-zinc-300">{draft.type}</div>
         <div className="flex items-center gap-2">
@@ -584,8 +584,8 @@ export function LaboratoryEditor({ onStartSoloPlay, onHostMultiplayer, onJoinRoo
   return (
     // Fix 2: flex-col flex-1 min-h-0 so the canvas gets explicit height
     <div className="flex flex-col flex-1 min-h-0 bg-zinc-950">
-      {/* Toolbar */}
-      <div className="shrink-0 flex flex-wrap items-center gap-2 px-4 py-2 bg-zinc-900/80 border-b border-zinc-800 backdrop-blur">
+      {/* Toolbar — relative + z-30 so dropdown menus escape the flex row below */}
+      <div className="shrink-0 relative z-30 flex flex-wrap items-center gap-2 px-4 py-2 bg-zinc-900/80 border-b border-zinc-800 backdrop-blur">
         {/* Preset switcher */}
         <div className="relative">
           <button onClick={() => setShowPresetMenu((v) => !v)}
@@ -629,13 +629,13 @@ export function LaboratoryEditor({ onStartSoloPlay, onHostMultiplayer, onJoinRoo
         {/* Verify */}
         <button onClick={handleVerify} disabled={verifying}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-700 hover:bg-violet-600 disabled:opacity-50 text-sm text-white font-medium border border-violet-500 transition-colors">
-          <Zap size={13} />{verifying ? 'Verifying…' : '⚡ Verify Stitch'}
+          {verifying ? 'Verifying…' : '⚡ Verify Stitch'}
         </button>
 
         {/* Deadlock toggle */}
         <button onClick={handleInjectDeadlock}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors ${deadlockActive ? 'bg-emerald-800 hover:bg-emerald-700 text-emerald-100 border-emerald-600' : 'bg-red-900/60 hover:bg-red-800/60 text-red-200 border-red-700/50'}`}>
-          <Skull size={13} />{deadlockActive ? '🔧 Restore Valid Graph' : '💥 Inject Deadlock'}
+          {deadlockActive ? '🔧 Restore Valid Graph' : '💥 Inject Deadlock'}
         </button>
 
         <div className="flex-1" />
@@ -655,7 +655,7 @@ export function LaboratoryEditor({ onStartSoloPlay, onHostMultiplayer, onJoinRoo
         {/* Host room */}
         <button onClick={() => onHostMultiplayer(flowToGraph(currentGraph, nodes, edges))}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-sm text-zinc-200 border border-zinc-600 transition-colors">
-          <Users size={13} />🚪 Host Room
+          🚪 Host Room
         </button>
 
         {/* Solo Play hero CTA */}

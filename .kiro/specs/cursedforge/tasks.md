@@ -158,8 +158,8 @@
   - [x] 25.2 Execute `npm test` (all properties pass)
   - [x] 25.3 Execute `npm run build` (clean Vite + Worker build)
 
-- [ ] 26. Deploy to Cloudflare Workers
-  - [ ] 26.1 Configure custom domain `cursedforge.jam3h.dev` in Cloudflare dashboard
+- [x] 26. Deploy to Cloudflare Workers
+  - [x] 26.1 Configure custom domain `cursedforge.jam3h.dev` in Cloudflare dashboard
   - [x] 26.2 Execute `npm run deploy` (Wrangler deploy)
   - [x] 26.3 Verify `/api/health` returns `{ ok: true, service: "cursedforge" }`
 
