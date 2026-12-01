@@ -153,15 +153,15 @@
 
 ## Milestone 6: Production Build + Deployment (Day 4)
 
-- [ ] 25. Run production build validation
-  - [ ] 25.1 Execute `npm run typecheck` (zero errors)
-  - [ ] 25.2 Execute `npm test` (all properties pass)
-  - [ ] 25.3 Execute `npm run build` (clean Vite + Worker build)
+- [x] 25. Run production build validation
+  - [x] 25.1 Execute `npm run typecheck` (zero errors)
+  - [x] 25.2 Execute `npm test` (all properties pass)
+  - [x] 25.3 Execute `npm run build` (clean Vite + Worker build)
 
 - [ ] 26. Deploy to Cloudflare Workers
   - [ ] 26.1 Configure custom domain `cursedforge.jam3h.dev` in Cloudflare dashboard
-  - [ ] 26.2 Execute `npm run deploy` (Wrangler deploy)
-  - [ ] 26.3 Verify `/api/health` returns `{ ok: true, service: "cursedforge" }`
+  - [x] 26.2 Execute `npm run deploy` (Wrangler deploy)
+  - [x] 26.3 Verify `/api/health` returns `{ ok: true, service: "cursedforge" }`
 
 - [ ] 27. End-to-end multi-tab smoke test
   - [ ] 27.1 Open tab A, create solo + 3 bots room
