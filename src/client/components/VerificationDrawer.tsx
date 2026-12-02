@@ -28,6 +28,7 @@ import { cleanRitualLabel } from '../utils/ritualUI.js';
 interface VerificationDrawerProps {
   report: SerializableVerificationReport | null;
   loading: boolean;
+  unreachableNodeIds?: string[];
   traceStepIndex: number;
   isReplayingTrace: boolean;
   onTraceStepChange: (stepIndex: number) => void;
@@ -252,6 +253,7 @@ function PropertyCard({
 export function VerificationDrawer({
   report,
   loading,
+  unreachableNodeIds = [],
   traceStepIndex,
   isReplayingTrace,
   onTraceStepChange,
@@ -332,6 +334,35 @@ export function VerificationDrawer({
           </div>
         )}
       </div>
+
+      {/* Unreachable Orphan Node Warning (P1.1) */}
+      {report && report.compileResult.ok && unreachableNodeIds.length > 0 && (
+        <div
+          role="status"
+          className="px-4 py-2.5 border-b border-[#f59e0b]/40 bg-[#f59e0b]/10 text-xs text-[#fde68a] flex items-start gap-2"
+        >
+          <AlertTriangle size={14} className="text-[#f59e0b] shrink-0 mt-0.5" />
+          <div className="leading-snug space-y-1.5 min-w-0">
+            <div>
+              <strong>{unreachableNodeIds.length}</strong> unreachable{' '}
+              {unreachableNodeIds.length === 1 ? 'node' : 'nodes'} ignored — connect an incoming
+              edge from the ritual flow:
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {unreachableNodeIds.map((nid) => (
+                <button
+                  key={nid}
+                  type="button"
+                  onClick={() => onHighlightNode?.(nid)}
+                  className="px-1.5 py-0.5 rounded font-mono text-[10px] bg-[#0b0a0e]/80 border border-[#f59e0b]/50 text-[#fbbf24] hover:border-[#fde68a] transition-colors"
+                >
+                  {nid}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Structural Compiler Summary */}
       {report &&

@@ -25,6 +25,7 @@ interface SerializableCompileOk {
   startNodeId: string;
   endNodeIds: string[];
   reachableCount: number;
+  reachableNodeIds: string[];
 }
 
 interface SerializableCompileError {
@@ -63,12 +64,13 @@ self.onmessage = (
         message: report.compileResult.message,
         nodeId: report.compileResult.nodeId,
       }
-    : {
-        ok: true,
-        startNodeId: report.compileResult.startNodeId,
-        endNodeIds: [...report.compileResult.endNodeIds],
-        reachableCount: report.compileResult.reachableNodeIds.size,
-      };
+      : {
+          ok: true,
+          startNodeId: report.compileResult.startNodeId,
+          endNodeIds: [...report.compileResult.endNodeIds],
+          reachableCount: report.compileResult.reachableNodeIds.size,
+          reachableNodeIds: [...report.compileResult.reachableNodeIds],
+        };
 
   const serializable: SerializableVerificationReport = {
     compileResult,

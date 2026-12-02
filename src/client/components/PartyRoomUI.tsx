@@ -277,6 +277,8 @@ export function PartyRoomUI({
   const prevPhaseRef = useRef<string | null>(null);
   const prevCursedRef = useRef<number>(0);
   const startSentRef = useRef(false);
+  const mobileScrollRef = useRef<HTMLDivElement | null>(null);
+  const rightPaneScrollRef = useRef<HTMLElement | null>(null);
 
   const send = useCallback((msg: ClientToServerMessage) => {
     socketRef.current?.send(JSON.stringify(msg));
@@ -393,6 +395,13 @@ export function PartyRoomUI({
       onMoodChange?.('neutral');
     }
   }, [snapshot, myPlayerId, onMoodChange]);
+
+  // Reset stage scroll position to top whenever phase or active ritual node advances
+  useEffect(() => {
+    if (!snapshot) return;
+    rightPaneScrollRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+    mobileScrollRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+  }, [snapshot?.currentNodeId, snapshot?.phase]);
 
   // Solo Play auto-start once host identity & lobby snapshot arrive
   useEffect(() => {
@@ -598,6 +607,8 @@ export function PartyRoomUI({
   const isHost = snapshot.hostPlayerId === myPlayerId;
   const isPrompt = isActive && snapshot.currentNodeType === 'prompt_phase';
   const isVote = isActive && snapshot.currentNodeType === 'vote_tally';
+  const isBoundByCurse =
+    Boolean(myPlayer?.isCursed) && !snapshot.canVote && accusedTargetId === null;
 
   const stageTitle = isLobby
     ? 'The Summoning Circle'
@@ -610,7 +621,10 @@ export function PartyRoomUI({
       {errorBanner}
 
       {/* Two-Column Candlelit Séance Split (md:grid-cols-[330px_1fr], single scrollable column on mobile) */}
-      <div className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden grid grid-cols-1 md:grid-cols-[330px_1fr]">
+      <div
+        ref={mobileScrollRef}
+        className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden grid grid-cols-1 md:grid-cols-[330px_1fr]"
+      >
         {/* =================================================================
             LEFT COLUMN — Private Sanctum, Live Rule-Graph & Séance Roster
         ================================================================== */}
@@ -744,7 +758,7 @@ export function PartyRoomUI({
         {/* =================================================================
             RIGHT COLUMN — Ouija Séance Table, Scrolls & Verdict Finale
         ================================================================== */}
-        <section className="md:h-full md:overflow-y-auto flex flex-col">
+        <section ref={rightPaneScrollRef} className="md:h-full md:overflow-y-auto flex flex-col">
           {/* Atmospheric Phase Header */}
           <header className="shrink-0 px-4 sm:px-7 py-3.5 border-b border-[rgba(200,162,83,0.22)] bg-[#141219]/75 backdrop-blur">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -999,6 +1013,15 @@ export function PartyRoomUI({
                       </button>
                     </div>
                   </div>
+                ) : myPlayer?.isCursed ? (
+                  <div className="flex items-center justify-center gap-1.5 rounded bg-[#250d15]/60 border border-[#e11d48]/40 px-4 py-3 text-xs font-mono text-[#fda4af] text-center">
+                    <Skull size={12} className="text-[#e11d48] shrink-0" />
+                    <span>
+                      Bound by the Curse — awaiting the living circle’s testimonies (
+                      {snapshot.submissions.length}/
+                      {snapshot.players.filter((p) => !p.isCursed).length})…
+                    </span>
+                  </div>
                 ) : (
                   <div className="rounded bg-[#0b0a0e]/80 border border-[rgba(200,162,83,0.2)] px-4 py-3 text-xs font-mono text-[#a8a093] text-center">
                     {snapshot.submissions.length}/
@@ -1057,10 +1080,16 @@ export function PartyRoomUI({
                         Cast Your Accusation
                       </span>
                     </div>
-                    <span className="font-mono text-[11px] text-[#a8a093]">
+                    <span
+                      className={`font-mono text-[11px] ${
+                        isBoundByCurse ? 'text-[#fda4af]' : 'text-[#a8a093]'
+                      }`}
+                    >
                       {snapshot.canVote && accusedTargetId === null
                         ? 'Hover or click to aim planchette'
-                        : 'Judgment wax-sealed'}
+                        : isBoundByCurse
+                          ? 'Bound by the Curse'
+                          : 'Judgment wax-sealed'}
                     </span>
                   </div>
 
@@ -1128,11 +1157,19 @@ export function PartyRoomUI({
                     })}
                   </div>
 
-                  {(!snapshot.canVote || accusedTargetId !== null) && (
-                    <div className="text-xs font-mono text-[#a8a093] text-center pt-1">
-                      Accusation wax-sealed — awaiting the circle’s tally…
-                    </div>
-                  )}
+                  {(!snapshot.canVote || accusedTargetId !== null) &&
+                    (isBoundByCurse ? (
+                      <div className="flex items-center justify-center gap-1.5 text-xs font-mono text-[#fda4af] text-center pt-1">
+                        <Skull size={12} className="text-[#e11d48] shrink-0" />
+                        <span>
+                          Bound by the Curse — only uncursed mortals may cast judgment this round.
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="text-xs font-mono text-[#a8a093] text-center pt-1">
+                        Accusation wax-sealed — awaiting the circle’s tally…
+                      </div>
+                    ))}
                 </div>
               </div>
             )}

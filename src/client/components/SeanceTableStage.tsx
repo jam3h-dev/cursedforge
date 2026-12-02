@@ -283,8 +283,8 @@ export function SeanceTableStage({
         <PocketWatchDial deadlineMs={deadlineMs} phase={phase} />
       </div>
 
-      {/* Responsive Aspect-Square Circular Table & Radial Seats */}
-      <div className="relative w-full max-w-[490px] aspect-square mx-auto select-none">
+      {/* Responsive Aspect-Square Circular Table & Radial Seats (capped at 46vh so controls stay co-visible) */}
+      <div className="relative w-full max-w-[min(440px,46vh)] aspect-square mx-auto select-none">
         {/* SVG Circular Antique Wood & Brass Ouija Table */}
         <svg
           viewBox="0 0 560 560"

@@ -66,6 +66,7 @@ type ForgeNodeData = {
   label: string;
   nodeType: string;
   isError: boolean;
+  isUnreachable?: boolean;
   isActiveOrb?: boolean;
   activeStepNumber?: number;
 };
@@ -162,10 +163,12 @@ function ForgeNode({ data }: NodeProps<ForgeNode>) {
   const isCurseGate = data.nodeType === 'curse_gate';
   const displayTitle = cleanRitualLabel(data.label);
   const isOrb = Boolean(data.isActiveOrb);
+  const isUnreachable = Boolean(data.isUnreachable) && !isOrb && !data.isError;
 
   return (
     <div
       data-active-orb={isOrb ? 'true' : 'false'}
+      data-unreachable={isUnreachable ? 'true' : 'false'}
       className={`
         relative rounded-md border min-w-[168px] max-w-[205px] select-none overflow-visible
         transition-all duration-200
@@ -174,10 +177,22 @@ function ForgeNode({ data }: NodeProps<ForgeNode>) {
             ? 'bg-[#2c0d18] border-[#fda4af] text-[#f3ead8] spectral-orb-node z-30'
             : data.isError
               ? 'bg-[#250d15] border-[#e11d48] text-[#f3ead8] deadlock-node-pulse'
-              : 'bg-[#141219]/95 border-[rgba(200,162,83,0.34)] hover:border-[#c8a253] text-[#f3ead8] shadow-[0_8px_22px_rgba(0,0,0,0.6)]'
+              : isUnreachable
+                ? 'bg-[#1f1910]/92 border-dashed border-[#f59e0b]/85 hover:border-[#fbbf24] text-[#fde68a] shadow-[0_8px_22px_rgba(0,0,0,0.6)]'
+                : 'bg-[#141219]/95 border-[rgba(200,162,83,0.34)] hover:border-[#c8a253] text-[#f3ead8] shadow-[0_8px_22px_rgba(0,0,0,0.6)]'
         }
       `}
     >
+      {/* Amber orphan badge when node has no path from round_start */}
+      {isUnreachable && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-2.5 right-2 px-1.5 py-0.2 rounded bg-[#1f1910] border border-[#f59e0b]/75 font-mono font-semibold text-[8px] uppercase tracking-wider text-[#fbbf24] z-20"
+        >
+          UNREACHABLE
+        </span>
+      )}
+
       {/* Luminous Crimson Spectral Orb Badge when trace replay visits this node */}
       {isOrb && (
         <div
@@ -197,7 +212,10 @@ function ForgeNode({ data }: NodeProps<ForgeNode>) {
       {/* Top color-coded alchemical bar */}
       <div
         className="h-1 w-full rounded-t-[5px]"
-        style={{ backgroundColor: isOrb || data.isError ? '#e11d48' : meta.accent }}
+        style={{
+          backgroundColor:
+            isOrb || data.isError ? '#e11d48' : isUnreachable ? '#f59e0b' : meta.accent,
+        }}
       />
 
       {/* Left target port */}
@@ -366,7 +384,7 @@ function InspectorPanel({ node, onClose, onUpdate, onDelete }: InspectorPanelPro
     'flex-1 px-2 py-1 rounded bg-[#0b0a0e] border border-[rgba(200,162,83,0.28)] text-[#f3ead8] focus:outline-none focus:border-[#c8a253] text-xs';
 
   return (
-    <div className="brass-corners absolute top-14 left-3 sm:left-4 w-72 sm:w-80 bg-[#141219]/95 border border-[rgba(200,162,83,0.38)] rounded-lg shadow-[0_16px_40px_rgba(0,0,0,0.75)] p-4 z-30 max-h-[68vh] overflow-y-auto backdrop-blur">
+    <div className="brass-corners absolute top-16 sm:top-[4.25rem] left-3 sm:left-4 w-72 sm:w-80 bg-[#141219]/95 border border-[rgba(200,162,83,0.38)] rounded-lg shadow-[0_16px_40px_rgba(0,0,0,0.75)] p-4 z-30 max-h-[65vh] overflow-y-auto backdrop-blur">
       <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[rgba(200,162,83,0.2)]">
         <div className="flex items-center gap-2">
           <MetaIcon size={14} style={{ color: meta.accent }} />
@@ -555,16 +573,16 @@ function AutoFitController({
   useEffect(() => {
     const el = containerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    let raf: number | null = null;
+    let timer: number | null = null;
     const ro = new ResizeObserver(() => {
-      if (raf !== null) cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
         void fitView(FIT_OPTIONS);
-      });
+      }, 32);
     });
     ro.observe(el);
     return () => {
-      if (raf !== null) cancelAnimationFrame(raf);
+      if (timer !== null) window.clearTimeout(timer);
       ro.disconnect();
     };
   }, [containerRef, fitView]);
@@ -695,9 +713,36 @@ export function LaboratoryEditor({
     return () => window.clearInterval(id);
   }, [isReplayingTrace, activeCounterexample]);
 
-  // Sync nodes & cycle edges with active trace step + offending cycle nodes
+  // Referentially-stable unreachable orphan node IDs when graph otherwise compiles
+  const unreachableKey = useMemo<string>(() => {
+    if (nodes.length === 0) return '';
+    const liveGraph = flowToGraph(currentGraph, nodes, edges);
+    const compiled = compileGraph(liveGraph);
+    if (!isCompileError(compiled)) {
+      return liveGraph.nodes
+        .filter((n) => !compiled.reachableNodeIds.has(n.id))
+        .map((n) => n.id)
+        .join('\u0000');
+    }
+    if (report && report.compileResult.ok) {
+      const reach = new Set(report.compileResult.reachableNodeIds);
+      return liveGraph.nodes
+        .filter((n) => !reach.has(n.id))
+        .map((n) => n.id)
+        .join('\u0000');
+    }
+    return '';
+  }, [currentGraph, nodes, edges, report]);
+
+  const unreachableNodeIds = useMemo<string[]>(
+    () => (unreachableKey.length > 0 ? unreachableKey.split('\u0000') : []),
+    [unreachableKey],
+  );
+
+  // Sync nodes & cycle edges with active trace step + offending cycle + unreachable nodes
   useEffect(() => {
     const offendingSet = new Set(activeCounterexample?.offendingNodeIds ?? []);
+    const unreachableSet = new Set(unreachableNodeIds);
     const trace = activeCounterexample?.trace ?? [];
     const clampedIdx =
       trace.length > 0 ? Math.max(0, Math.min(activeTraceStepIndex, trace.length - 1)) : -1;
@@ -712,46 +757,70 @@ export function LaboratoryEditor({
       }
     }
 
-    setNodes((ns) =>
-      ns.map((n) => {
+    setNodes((ns) => {
+      let anyChanged = false;
+      const next = ns.map((n) => {
         const isOrb = orbNodeId !== null && n.id === orbNodeId;
         const isErr =
           offendingSet.has(n.id) || (manualFocusNodeId !== null && n.id === manualFocusNodeId);
+        const isUnreach = unreachableSet.has(n.id);
+        const nextStepNum = isOrb ? clampedIdx + 1 : undefined;
         if (
           n.data.isActiveOrb === isOrb &&
           n.data.isError === isErr &&
-          n.data.activeStepNumber === (isOrb ? clampedIdx + 1 : undefined)
+          Boolean(n.data.isUnreachable) === isUnreach &&
+          n.data.activeStepNumber === nextStepNum
         ) {
           return n;
         }
+        anyChanged = true;
         return {
           ...n,
           data: {
             ...n.data,
             isError: isErr,
+            isUnreachable: isUnreach,
             isActiveOrb: isOrb,
-            activeStepNumber: isOrb ? clampedIdx + 1 : undefined,
+            activeStepNumber: nextStepNum,
           },
         };
-      }),
-    );
+      });
+      return anyChanged ? next : ns;
+    });
 
-    setEdges((es) =>
-      es.map((e) => {
+    setEdges((es) => {
+      let anyChanged = false;
+      const next = es.map((e) => {
         const isPass = e.label === 'pass';
         const isFail = e.label === 'fail';
         const inCycle = cycleEdgePairs.has(`${e.source}->${e.target}`);
         const stroke = inCycle || isFail ? '#e11d48' : isPass ? '#34d399' : '#c8a253';
         const strokeWidth = inCycle ? 2.6 : 2;
         const animated = inCycle || isFail;
+        if (
+          e.animated === animated &&
+          e.style?.stroke === stroke &&
+          e.style?.strokeWidth === strokeWidth
+        ) {
+          return e;
+        }
+        anyChanged = true;
         return {
           ...e,
           animated,
           style: { stroke, strokeWidth },
         };
-      }),
-    );
-  }, [activeCounterexample, activeTraceStepIndex, manualFocusNodeId, setNodes, setEdges]);
+      });
+      return anyChanged ? next : es;
+    });
+  }, [
+    activeCounterexample,
+    activeTraceStepIndex,
+    manualFocusNodeId,
+    unreachableNodeIds,
+    setNodes,
+    setEdges,
+  ]);
 
   const handleHighlightNode = useCallback((id: string | null) => {
     setManualFocusNodeId(id);
@@ -1000,7 +1069,7 @@ export function LaboratoryEditor({
           </button>
 
           {showPresetMenu && (
-            <div className="absolute top-full left-0 mt-1.5 w-64 max-w-[calc(100vw-1.5rem)] bg-[#141219] border border-[rgba(200,162,83,0.45)] rounded-md shadow-[0_18px_40px_rgba(0,0,0,0.8)] z-50 overflow-hidden">
+            <div className="absolute top-full left-0 mt-1.5 w-72 max-w-[calc(100vw-1.5rem)] bg-[#141219] border border-[rgba(200,162,83,0.45)] rounded-md shadow-[0_18px_40px_rgba(0,0,0,0.8)] z-50 overflow-hidden">
               {PRESETS.map((p, i) => (
                 <button
                   key={p.graph.id}
@@ -1028,7 +1097,7 @@ export function LaboratoryEditor({
                   <div className="font-display font-semibold text-xs tracking-wide text-[#f3ead8]">
                     {p.label}
                   </div>
-                  <div className="text-[11px] text-[#a8a093] line-clamp-1 mt-0.5">
+                  <div className="text-[11px] text-[#a8a093] line-clamp-2 mt-0.5">
                     {p.graph.tagline}
                   </div>
                 </button>
@@ -1237,6 +1306,7 @@ export function LaboratoryEditor({
           <VerificationDrawer
             report={report}
             loading={verifying}
+            unreachableNodeIds={unreachableNodeIds}
             traceStepIndex={activeTraceStepIndex}
             isReplayingTrace={isReplayingTrace}
             onTraceStepChange={handleControlledStepChange}
