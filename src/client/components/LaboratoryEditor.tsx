@@ -1,11 +1,11 @@
 /**
  * src/client/components/LaboratoryEditor.tsx
- * Victorian Alchemical Blueprint — @xyflow/react rule-graph canvas,
- * clear 3-second judge toolbar hierarchy, dismissible onboarding hint,
- * editable InspectorPanel, and off-thread formal verification.
+ * Living Proof Theatre — @xyflow/react rule-graph canvas, ResizeObserver-driven
+ * unclipped framing, single-source-of-truth Deadlock Trace Time-Machine,
+ * luminous crimson Spectral Orb traversal, and off-thread formal verification.
  */
 
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import {
   ReactFlow,
   Background,
@@ -14,12 +14,13 @@ import {
   Position,
   useNodesState,
   useEdgesState,
+  useReactFlow,
+  useNodesInitialized,
   addEdge,
   type Node,
   type Edge,
   type NodeProps,
   type Connection,
-  type ReactFlowInstance,
 } from '@xyflow/react';
 import {
   ChevronDown,
@@ -49,7 +50,10 @@ import {
   type WinCondition,
 } from '../../shared/index.js';
 import { compileGraph, isCompileError, injectDeadlockMutation } from '../../engine/index.js';
+import type { ShrunkCounterexample } from '../../engine/verifier.js';
 import { VerificationDrawer } from './VerificationDrawer.js';
+import { ProofTheatreOverlay } from './ProofTheatreOverlay.js';
+import type { AmbientMood } from './AmbientCandleCanvas.js';
 import type { SerializableVerificationReport } from '../workers/verifier.worker.js';
 import { playVerifyPassSfx, playDeadlockSfx } from '../audio/sfx.js';
 import { cleanRitualLabel, getNodeVisualMeta } from '../utils/ritualUI.js';
@@ -58,7 +62,13 @@ import { cleanRitualLabel, getNodeVisualMeta } from '../utils/ritualUI.js';
 // Typed node/edge aliases for @xyflow/react v13
 // ---------------------------------------------------------------------------
 
-type ForgeNodeData = { label: string; nodeType: string; isError: boolean };
+type ForgeNodeData = {
+  label: string;
+  nodeType: string;
+  isError: boolean;
+  isActiveOrb?: boolean;
+  activeStepNumber?: number;
+};
 type ForgeNode = Node<ForgeNodeData>;
 type ForgeEdge = Edge;
 
@@ -74,7 +84,15 @@ function graphToFlow(
     id: n.id,
     position: n.position,
     type: 'forgeNode',
-    data: { label: n.label, nodeType: n.type, isError: n.id === errorNodeId },
+    initialWidth: 184,
+    initialHeight: 66,
+    data: {
+      label: n.label,
+      nodeType: n.type,
+      isError: n.id === errorNodeId,
+      isActiveOrb: false,
+      activeStepNumber: undefined,
+    },
   }));
 
   const edges: ForgeEdge[] = graph.edges.map((e) => {
@@ -135,7 +153,7 @@ function flowToGraph(baseGraph: RuleGraph, nodes: ForgeNode[], edges: ForgeEdge[
 }
 
 // ---------------------------------------------------------------------------
-// Alchemical Ritual Node — smoked slate, brass hairline, top accent bar
+// Alchemical Ritual Node — with Luminous Crimson Spectral Orb Halo
 // ---------------------------------------------------------------------------
 
 function ForgeNode({ data }: NodeProps<ForgeNode>) {
@@ -143,23 +161,43 @@ function ForgeNode({ data }: NodeProps<ForgeNode>) {
   const NodeIcon = meta.Icon;
   const isCurseGate = data.nodeType === 'curse_gate';
   const displayTitle = cleanRitualLabel(data.label);
+  const isOrb = Boolean(data.isActiveOrb);
 
   return (
     <div
+      data-active-orb={isOrb ? 'true' : 'false'}
       className={`
         relative rounded-md border min-w-[168px] max-w-[205px] select-none overflow-visible
-        transition-colors duration-200
+        transition-all duration-200
         ${
-          data.isError
-            ? 'bg-[#250d15] border-[#e11d48] text-[#f3ead8] deadlock-node-pulse'
-            : 'bg-[#141219] border-[rgba(200,162,83,0.34)] hover:border-[#c8a253] text-[#f3ead8] shadow-[0_8px_22px_rgba(0,0,0,0.6)]'
+          isOrb
+            ? 'bg-[#2c0d18] border-[#fda4af] text-[#f3ead8] spectral-orb-node z-30'
+            : data.isError
+              ? 'bg-[#250d15] border-[#e11d48] text-[#f3ead8] deadlock-node-pulse'
+              : 'bg-[#141219]/95 border-[rgba(200,162,83,0.34)] hover:border-[#c8a253] text-[#f3ead8] shadow-[0_8px_22px_rgba(0,0,0,0.6)]'
         }
       `}
     >
+      {/* Luminous Crimson Spectral Orb Badge when trace replay visits this node */}
+      {isOrb && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-3.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#e11d48] border border-[#fff1f2] shadow-[0_0_20px_rgba(225,29,72,0.95)] z-40 whitespace-nowrap"
+        >
+          <span className="relative flex h-2.5 w-2.5">
+            <span className="spectral-orb-ping absolute inline-flex h-full w-full rounded-full bg-[#fff1f2]" />
+            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#fff1f2]" />
+          </span>
+          <span className="font-mono font-bold text-[9px] tracking-wider uppercase text-[#fff1f2]">
+            ORB · STEP {data.activeStepNumber ?? 1}
+          </span>
+        </div>
+      )}
+
       {/* Top color-coded alchemical bar */}
       <div
         className="h-1 w-full rounded-t-[5px]"
-        style={{ backgroundColor: data.isError ? '#e11d48' : meta.accent }}
+        style={{ backgroundColor: isOrb || data.isError ? '#e11d48' : meta.accent }}
       />
 
       {/* Left target port */}
@@ -167,7 +205,7 @@ function ForgeNode({ data }: NodeProps<ForgeNode>) {
         type="target"
         position={Position.Left}
         style={{
-          background: data.isError ? '#e11d48' : meta.accent,
+          background: isOrb || data.isError ? '#e11d48' : meta.accent,
           border: '2px solid #0b0a0e',
           width: 9,
           height: 9,
@@ -178,7 +216,7 @@ function ForgeNode({ data }: NodeProps<ForgeNode>) {
         <div className="flex items-center justify-between gap-2 mb-1">
           <span
             className="inline-flex items-center gap-1 font-mono text-[10px] tracking-tight px-1.5 py-0.5 rounded bg-[#0b0a0e]/80 border border-[rgba(200,162,83,0.18)]"
-            style={{ color: data.isError ? '#fda4af' : meta.accent }}
+            style={{ color: isOrb || data.isError ? '#fda4af' : meta.accent }}
           >
             <NodeIcon size={11} />
             {meta.badgeLabel}
@@ -227,7 +265,7 @@ function ForgeNode({ data }: NodeProps<ForgeNode>) {
           type="source"
           position={Position.Right}
           style={{
-            background: data.isError ? '#e11d48' : meta.accent,
+            background: isOrb || data.isError ? '#e11d48' : meta.accent,
             border: '2px solid #0b0a0e',
             width: 9,
             height: 9,
@@ -299,7 +337,7 @@ function runVerifier(
 }
 
 // ---------------------------------------------------------------------------
-// InspectorPanel — Smoked-Slate Alchemical Node Inspector (top-16 left-4 z-30)
+// InspectorPanel — Smoked-Slate Alchemical Node Inspector
 // ---------------------------------------------------------------------------
 
 interface InspectorPanelProps {
@@ -480,11 +518,58 @@ function InspectorPanel({ node, onClose, onUpdate, onDelete }: InspectorPanelPro
   );
 }
 
-function markErrorNodes(
-  nodes: ForgeNode[],
-  predicate: (id: string) => boolean,
-): ForgeNode[] {
-  return nodes.map((n) => ({ ...n, data: { ...n.data, isError: predicate(n.id) } }));
+// ---------------------------------------------------------------------------
+// AutoFitController — Uses @xyflow/react v13 native useReactFlow + useNodesInitialized
+// ---------------------------------------------------------------------------
+
+const FIT_OPTIONS = {
+  padding: { left: '6%', right: '6%', top: '12%', bottom: '15%' },
+  minZoom: 0.15,
+  maxZoom: 0.92,
+} as const;
+
+function AutoFitController({
+  triggerKey,
+  containerRef,
+}: {
+  triggerKey: string;
+  containerRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  const { fitView } = useReactFlow();
+  const nodesInitialized = useNodesInitialized();
+
+  useEffect(() => {
+    if (!nodesInitialized) return;
+    const raf = requestAnimationFrame(() => {
+      void fitView(FIT_OPTIONS);
+    });
+    const t = window.setTimeout(() => {
+      void fitView(FIT_OPTIONS);
+    }, 80);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(t);
+    };
+  }, [nodesInitialized, triggerKey, fitView]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let raf: number | null = null;
+    const ro = new ResizeObserver(() => {
+      if (raf !== null) cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        void fitView(FIT_OPTIONS);
+      });
+    });
+    ro.observe(el);
+    return () => {
+      if (raf !== null) cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, [containerRef, fitView]);
+
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -494,11 +579,13 @@ function markErrorNodes(
 interface LaboratoryEditorProps {
   onStartSoloPlay: (graph: RuleGraph, roomCode: string) => void;
   onHostMultiplayer: (graph: RuleGraph) => void;
+  onMoodChange?: (mood: AmbientMood) => void;
 }
 
 export function LaboratoryEditor({
   onStartSoloPlay,
   onHostMultiplayer,
+  onMoodChange,
 }: LaboratoryEditorProps) {
   const [currentGraph, setCurrentGraph] = useState<RuleGraph>(PRESET_SEANCE_OF_SUSPECTS);
   const [presetIndex, setPresetIndex] = useState(0);
@@ -514,16 +601,34 @@ export function LaboratoryEditor({
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [soloLoading, setSoloLoading] = useState(false);
   const [hintDismissed, setHintDismissed] = useState(false);
-  const initRan = useRef(false);
-  const rfInstanceRef = useRef<ReactFlowInstance<ForgeNode, ForgeEdge> | null>(null);
 
-  const scheduleFitView = useCallback(() => {
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        void rfInstanceRef.current?.fitView({ padding: 0.14 });
-      }, 40);
-    });
-  }, []);
+  // Single-Source-of-Truth Deadlock Replay Time-Machine State
+  const [activeTraceStepIndex, setActiveTraceStepIndex] = useState(0);
+  const [isReplayingTrace, setIsReplayingTrace] = useState(false);
+  const [manualFocusNodeId, setManualFocusNodeId] = useState<string | null>(null);
+
+  const initRan = useRef(false);
+  const canvasWrapRef = useRef<HTMLDivElement | null>(null);
+  const [fitEpoch, setFitEpoch] = useState(0);
+
+  // Active ShrunkCounterexample with non-empty trace (e.g. Property 2's 62-step loop)
+  const activeCounterexample = useMemo<ShrunkCounterexample | null>(() => {
+    if (!report || report.overallPassed) return null;
+    for (const p of report.properties) {
+      if (
+        !p.passed &&
+        typeof p.counterexample === 'object' &&
+        p.counterexample !== null &&
+        'summary' in p.counterexample
+      ) {
+        const ce = p.counterexample as ShrunkCounterexample;
+        if (Array.isArray(ce.trace) && ce.trace.length > 0) {
+          return ce;
+        }
+      }
+    }
+    return null;
+  }, [report]);
 
   useEffect(() => {
     _onError = () => setVerifying(false);
@@ -543,15 +648,11 @@ export function LaboratoryEditor({
       setEdges(e);
       setCurrentGraph(graph);
       setInspectorNode(null);
-      scheduleFitView();
+      setManualFocusNodeId(errorNodeId ?? null);
+      setFitEpoch((c) => c + 1);
     },
-    [setNodes, setEdges, scheduleFitView],
+    [setNodes, setEdges],
   );
-
-  // Re-frame blueprint whenever docked Proof Ledger opens/closes
-  useEffect(() => {
-    scheduleFitView();
-  }, [drawerOpen, scheduleFitView]);
 
   // Silent initial verification on mount (no autoplay SFX before user gesture)
   useEffect(() => {
@@ -559,7 +660,6 @@ export function LaboratoryEditor({
     initRan.current = true;
     loadGraph(PRESET_SEANCE_OF_SUSPECTS);
     setVerifying(true);
-    // Open docked ledger automatically on desktop; keep full canvas visible on narrow mobile
     if (typeof window === 'undefined' || window.innerWidth >= 768) {
       setDrawerOpen(true);
     }
@@ -569,12 +669,102 @@ export function LaboratoryEditor({
     });
   }, [loadGraph]);
 
-  const handleHighlightNode = useCallback(
-    (id: string | null) => {
-      setNodes((ns) => markErrorNodes(ns, (nid) => id !== null && nid === id));
-    },
-    [setNodes],
-  );
+  // Start or reset single-source-of-truth trace playback when counterexample changes
+  useEffect(() => {
+    if (!activeCounterexample) {
+      setIsReplayingTrace(false);
+      setActiveTraceStepIndex(0);
+      return;
+    }
+    setActiveTraceStepIndex(0);
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setIsReplayingTrace(!reduced);
+  }, [activeCounterexample]);
+
+  // ONE single playback timer shared across ProofTheatreOverlay & VerificationDrawer
+  useEffect(() => {
+    if (!isReplayingTrace || !activeCounterexample || activeCounterexample.trace.length === 0) {
+      return;
+    }
+    const len = activeCounterexample.trace.length;
+    const id = window.setInterval(() => {
+      setActiveTraceStepIndex((prev) => (prev + 1) % len);
+    }, 450);
+    return () => window.clearInterval(id);
+  }, [isReplayingTrace, activeCounterexample]);
+
+  // Sync nodes & cycle edges with active trace step + offending cycle nodes
+  useEffect(() => {
+    const offendingSet = new Set(activeCounterexample?.offendingNodeIds ?? []);
+    const trace = activeCounterexample?.trace ?? [];
+    const clampedIdx =
+      trace.length > 0 ? Math.max(0, Math.min(activeTraceStepIndex, trace.length - 1)) : -1;
+    const orbNodeId = clampedIdx >= 0 ? trace[clampedIdx]?.nodeId ?? null : null;
+
+    const cycleEdgePairs = new Set<string>();
+    for (let i = 0; i < trace.length - 1; i++) {
+      const a = trace[i]?.nodeId;
+      const b = trace[i + 1]?.nodeId;
+      if (a && b && offendingSet.has(a) && offendingSet.has(b)) {
+        cycleEdgePairs.add(`${a}->${b}`);
+      }
+    }
+
+    setNodes((ns) =>
+      ns.map((n) => {
+        const isOrb = orbNodeId !== null && n.id === orbNodeId;
+        const isErr =
+          offendingSet.has(n.id) || (manualFocusNodeId !== null && n.id === manualFocusNodeId);
+        if (
+          n.data.isActiveOrb === isOrb &&
+          n.data.isError === isErr &&
+          n.data.activeStepNumber === (isOrb ? clampedIdx + 1 : undefined)
+        ) {
+          return n;
+        }
+        return {
+          ...n,
+          data: {
+            ...n.data,
+            isError: isErr,
+            isActiveOrb: isOrb,
+            activeStepNumber: isOrb ? clampedIdx + 1 : undefined,
+          },
+        };
+      }),
+    );
+
+    setEdges((es) =>
+      es.map((e) => {
+        const isPass = e.label === 'pass';
+        const isFail = e.label === 'fail';
+        const inCycle = cycleEdgePairs.has(`${e.source}->${e.target}`);
+        const stroke = inCycle || isFail ? '#e11d48' : isPass ? '#34d399' : '#c8a253';
+        const strokeWidth = inCycle ? 2.6 : 2;
+        const animated = inCycle || isFail;
+        return {
+          ...e,
+          animated,
+          style: { stroke, strokeWidth },
+        };
+      }),
+    );
+  }, [activeCounterexample, activeTraceStepIndex, manualFocusNodeId, setNodes, setEdges]);
+
+  const handleHighlightNode = useCallback((id: string | null) => {
+    setManualFocusNodeId(id);
+  }, []);
+
+  const handleControlledStepChange = useCallback((nextStep: number) => {
+    setIsReplayingTrace(false);
+    setActiveTraceStepIndex(nextStep);
+  }, []);
+
+  const handleToggleReplayTrace = useCallback(() => {
+    setIsReplayingTrace((p) => !p);
+  }, []);
 
   const handleVerify = useCallback(() => {
     const graph = flowToGraph(currentGraph, nodes, edges);
@@ -585,16 +775,17 @@ export function LaboratoryEditor({
       setVerifying(false);
       if (r.overallPassed) {
         playVerifyPassSfx();
-        setNodes((ns) => markErrorNodes(ns, () => false));
+        setManualFocusNodeId(null);
+        onMoodChange?.('verified');
       } else {
         playDeadlockSfx();
-        if (!r.compileResult.ok) {
-          const nid = r.compileResult.nodeId;
-          if (nid) setNodes((ns) => markErrorNodes(ns, (id) => id === nid));
+        onMoodChange?.('cursed');
+        if (!r.compileResult.ok && r.compileResult.nodeId) {
+          setManualFocusNodeId(r.compileResult.nodeId);
         }
       }
     });
-  }, [currentGraph, nodes, edges, setNodes]);
+  }, [currentGraph, nodes, edges, onMoodChange]);
 
   const handleInjectDeadlock = useCallback(() => {
     setShowPresetMenu(false);
@@ -602,14 +793,18 @@ export function LaboratoryEditor({
     if (deadlockActive) {
       if (preOrigGraph) {
         const restored = preOrigGraph;
-        loadGraph(restored);
-        setPreOrigGraph(null);
         setDeadlockActive(false);
+        setPreOrigGraph(null);
+        setManualFocusNodeId(null);
+        loadGraph(restored);
         setVerifying(true);
         runVerifier(restored, 150).then((r) => {
           setReport(r);
           setVerifying(false);
-          if (r.overallPassed) playVerifyPassSfx();
+          if (r.overallPassed) {
+            playVerifyPassSfx();
+            onMoodChange?.('verified');
+          }
         });
       }
       return;
@@ -620,21 +815,14 @@ export function LaboratoryEditor({
     setDeadlockActive(true);
     loadGraph(mutated);
     playDeadlockSfx();
+    onMoodChange?.('cursed');
     setVerifying(true);
     setDrawerOpen(true);
     runVerifier(mutated, 50).then((r) => {
       setReport(r);
       setVerifying(false);
-      if (!r.overallPassed) {
-        const p2 = r.properties.find((p) => p.name.includes('Bounded'));
-        const ce = p2?.counterexample as { offendingNodeIds?: string[] } | null;
-        if (ce?.offendingNodeIds?.length) {
-          const badIds = new Set(ce.offendingNodeIds);
-          setNodes((ns) => markErrorNodes(ns, (id) => badIds.has(id)));
-        }
-      }
     });
-  }, [deadlockActive, preOrigGraph, currentGraph, nodes, edges, loadGraph, setNodes]);
+  }, [deadlockActive, preOrigGraph, currentGraph, nodes, edges, loadGraph, onMoodChange]);
 
   const handleSoloPlay = useCallback(async () => {
     const graph = flowToGraph(currentGraph, nodes, edges);
@@ -791,7 +979,7 @@ export function LaboratoryEditor({
     'flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded bg-[#141219] hover:bg-[#1b1822] text-xs sm:text-sm text-[#f3ead8] border border-[rgba(200,162,83,0.28)] hover:border-[#c8a253] transition-colors';
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 bg-[#0b0a0e]">
+    <div className="flex flex-col flex-1 min-h-0 bg-transparent">
       {/* Toolbar — relative z-30 guarantees Preset & + Add Node dropdowns (z-50) never clip */}
       <div className="shrink-0 relative z-30 flex flex-wrap items-center gap-2 px-3 sm:px-5 py-2.5 bg-[#141219]/90 border-b border-[rgba(200,162,83,0.25)] backdrop-blur">
         {/* Quiet Utility: Unclipped Preset Selector */}
@@ -822,6 +1010,8 @@ export function LaboratoryEditor({
                     setShowPresetMenu(false);
                     setDeadlockActive(false);
                     setPreOrigGraph(null);
+                    setManualFocusNodeId(null);
+                    onMoodChange?.('neutral');
                     loadGraph(p.graph);
                     setVerifying(true);
                     runVerifier(p.graph, 150).then((r) => {
@@ -951,27 +1141,28 @@ export function LaboratoryEditor({
       {/* Horizontal flex row keeps VerificationDrawer docked in-flow on desktop */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
         {/* Blueprint Canvas */}
-        <div className="flex-1 min-h-0 relative">
+        <div ref={canvasWrapRef} className="flex-1 min-h-0 relative">
           <div className="absolute inset-0">
             <ReactFlow<ForgeNode, ForgeEdge>
               nodes={nodes}
               edges={edges}
-              onInit={(inst) => {
-                rfInstanceRef.current = inst;
-                scheduleFitView();
-              }}
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
               onNodeClick={handleNodeClick}
               onPaneClick={handlePaneClick}
               nodeTypes={nodeTypes}
-              minZoom={0.18}
+              minZoom={0.15}
+              maxZoom={1.2}
               fitView
-              fitViewOptions={{ padding: 0.14 }}
+              fitViewOptions={FIT_OPTIONS}
               proOptions={{ hideAttribution: true }}
             >
-              <Background color="rgba(200, 162, 83, 0.16)" gap={24} size={1.2} />
+              <AutoFitController
+                triggerKey={`${currentGraph.id}-${fitEpoch}-${drawerOpen ? 1 : 0}`}
+                containerRef={canvasWrapRef}
+              />
+              <Background color="rgba(200, 162, 83, 0.17)" gap={24} size={1.2} />
               <Controls />
             </ReactFlow>
           </div>
@@ -997,12 +1188,23 @@ export function LaboratoryEditor({
             </div>
           )}
 
+          {/* Living Proof Theatre — Docked Replay Trace Scrubber Bar */}
+          {activeCounterexample && (
+            <ProofTheatreOverlay
+              trace={activeCounterexample.trace}
+              stepIndex={activeTraceStepIndex}
+              isPlaying={isReplayingTrace}
+              onStepChange={handleControlledStepChange}
+              onTogglePlay={handleToggleReplayTrace}
+            />
+          )}
+
           {/* Floating Verification Status Chip when drawer is closed */}
           {report && !drawerOpen && (
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className={`absolute bottom-3 right-3 md:top-3 md:bottom-auto flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono font-medium border z-20 shadow-lg transition-colors ${
+              className={`absolute top-14 right-3 md:top-3 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono font-medium border z-20 shadow-lg transition-colors ${
                 report.overallPassed
                   ? 'bg-[#141219]/95 border-[#34d399]/55 text-[#34d399] hover:border-[#34d399]'
                   : 'bg-[#250d15]/95 border-[#e11d48]/70 text-[#fda4af] hover:border-[#e11d48]'
@@ -1035,6 +1237,10 @@ export function LaboratoryEditor({
           <VerificationDrawer
             report={report}
             loading={verifying}
+            traceStepIndex={activeTraceStepIndex}
+            isReplayingTrace={isReplayingTrace}
+            onTraceStepChange={handleControlledStepChange}
+            onToggleReplayTrace={handleToggleReplayTrace}
             onHighlightNode={handleHighlightNode}
             onClose={() => setDrawerOpen(false)}
           />

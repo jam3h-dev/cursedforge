@@ -78,7 +78,7 @@ body {
   opacity: 0.55;
 }
 
-/* CSS 3D Tarot Card Flip Utilities */
+/* CSS 3D Tarot Card Flip & Holographic Tilt Utilities */
 .perspective-1000 {
   perspective: 1000px;
 }
@@ -86,6 +86,24 @@ body {
 .preserve-3d {
   transform-style: preserve-3d;
   transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tarot-tilt-shell {
+  transform-style: preserve-3d;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.tarot-foil-sheen {
+  background: linear-gradient(
+    125deg,
+    transparent 18%,
+    rgba(223, 192, 121, 0.14) calc(var(--foil-x, 50%) - 10%),
+    rgba(255, 248, 225, 0.24) var(--foil-x, 50%),
+    rgba(200, 162, 83, 0.12) calc(var(--foil-x, 50%) + 12%),
+    transparent 82%
+  );
+  mix-blend-mode: screen;
 }
 
 .backface-hidden {
@@ -109,6 +127,121 @@ body {
 
 .deadlock-node-pulse {
   animation: deadlockPulse 1.6s ease-in-out infinite;
+}
+
+/* Living Proof Theatre — Active Spectral Orb Halo on Current Trace Step Node */
+@keyframes spectralOrbHalo {
+  0%, 100% {
+    box-shadow:
+      0 0 0 2px #fda4af,
+      0 0 0 6px rgba(225, 29, 72, 0.42),
+      0 0 32px rgba(225, 29, 72, 0.88);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px #fff1f2,
+      0 0 0 10px rgba(225, 29, 72, 0.22),
+      0 0 44px rgba(225, 29, 72, 1);
+  }
+}
+
+.spectral-orb-node {
+  animation: spectralOrbHalo 1.1s ease-in-out infinite;
+}
+
+@keyframes orbCorePing {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.9;
+  }
+  70% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+.spectral-orb-ping {
+  animation: orbCorePing 1.25s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+/* Candlelit Ouija Table — Rotating Brass Alchemy Rune Ring, Candle Flicker & Finale Shockwave */
+@keyframes alchemyRuneSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.alchemy-rune-spin {
+  transform-origin: 280px 280px;
+  animation: alchemyRuneSpin 36s linear infinite;
+}
+
+@keyframes candleFlicker {
+  0%, 100% {
+    opacity: 0.78;
+    transform: scale(1);
+  }
+  35% {
+    opacity: 0.95;
+    transform: scale(1.06);
+  }
+  70% {
+    opacity: 0.68;
+    transform: scale(0.96);
+  }
+}
+
+.candle-flicker {
+  animation: candleFlicker 2.8s ease-in-out infinite;
+}
+
+@keyframes beamDashFlow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.accusation-beam-flow {
+  stroke-dasharray: 8 4;
+  animation: beamDashFlow 0.45s linear infinite;
+}
+
+@keyframes verdictShockwave {
+  0% {
+    transform: scale(0.28);
+    opacity: 0.92;
+  }
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+.verdict-shockwave {
+  transform-origin: 280px 280px;
+  animation: verdictShockwave 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@keyframes revealCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.reveal-stagger-in {
+  animation: revealCardIn 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* Global dark scrollbars — Soot & Tarnished Brass */
@@ -135,9 +268,9 @@ body {
   background-color: rgba(200, 162, 83, 0.55);
 }
 
-/* React Flow — Victorian Alchemical Blueprint overrides */
+/* React Flow — Transparent background so AmbientCandleCanvas embers shine through */
 .react-flow__background {
-  background-color: #0b0a0e;
+  background-color: transparent !important;
 }
 
 .react-flow__controls {
@@ -190,7 +323,7 @@ body {
   }
 }
 
-/* Strictly honor prefers-reduced-motion without breaking 3D card state */
+/* Strictly honor prefers-reduced-motion without breaking 3D card flip state */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -202,7 +335,13 @@ body {
   }
 
   .react-flow__edge.animated .react-flow__edge-path,
-  .deadlock-node-pulse {
+  .deadlock-node-pulse,
+  .spectral-orb-node,
+  .spectral-orb-ping,
+  .alchemy-rune-spin,
+  .candle-flicker,
+  .accusation-beam-flow,
+  .verdict-shockwave {
     animation: none !important;
   }
 }

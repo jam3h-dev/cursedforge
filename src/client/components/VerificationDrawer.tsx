@@ -2,11 +2,9 @@
  * src/client/components/VerificationDrawer.tsx
  * Brass Séance Ledger — Formal Verification Drawer.
  *
- * Preserves & refines:
- *  - Guarded `hasCe` check (`'summary' in result.counterexample`) so compile-skipped
- *    properties show subtle `"skipped"` labels with zero empty counterexample boxes.
- *  - JetBrains Mono telemetry bar (`1,050 timelines · {durationMs}ms · {reachableCount} nodes`).
- *  - Precision crimson trace stepper with useEffect-driven auto-play.
+ * Synced 1:1 with LaboratoryEditor & ProofTheatreOverlay via controlled props
+ * (`traceStepIndex`, `isReplayingTrace`, `onTraceStepChange`, `onToggleReplayTrace`)
+ * so there is ONE single trace playback timer across the entire Laboratory.
  */
 
 import { useState, useCallback, useEffect } from 'react';
@@ -30,52 +28,45 @@ import { cleanRitualLabel } from '../utils/ritualUI.js';
 interface VerificationDrawerProps {
   report: SerializableVerificationReport | null;
   loading: boolean;
+  traceStepIndex: number;
+  isReplayingTrace: boolean;
+  onTraceStepChange: (stepIndex: number) => void;
+  onToggleReplayTrace: () => void;
   onHighlightNode?: (nodeId: string | null) => void;
   onClose: () => void;
 }
 
 // ---------------------------------------------------------------------------
-// CounterexamplePanel — Precision Crimson Trace Stepper
+// CounterexamplePanel — Controlled Precision Crimson Trace Stepper
 // ---------------------------------------------------------------------------
 
 function CounterexamplePanel({
   ce,
+  stepIndex,
+  isPlaying,
+  onStepChange,
+  onTogglePlay,
   onHighlightNode,
 }: {
   ce: ShrunkCounterexample;
+  stepIndex: number;
+  isPlaying: boolean;
+  onStepChange: (stepIndex: number) => void;
+  onTogglePlay: () => void;
   onHighlightNode?: (nodeId: string | null) => void;
 }) {
-  const [step, setStep] = useState(0);
-  const [playing, setPlaying] = useState(false);
-
   const trace: TraceStep[] = ce.trace ?? [];
   const maxStep = Math.max(0, trace.length - 1);
-  const current = trace[step];
+  const clampedStep = Math.max(0, Math.min(stepIndex, maxStep));
+  const current = trace[clampedStep];
 
   const goTo = useCallback(
     (s: number) => {
       const clamped = Math.max(0, Math.min(s, maxStep));
-      setStep(clamped);
-      onHighlightNode?.(trace[clamped]?.nodeId ?? null);
+      onStepChange(clamped);
     },
-    [maxStep, trace, onHighlightNode],
+    [maxStep, onStepChange],
   );
-
-  useEffect(() => {
-    if (!playing) return;
-    const id = setInterval(() => {
-      setStep((prev) => {
-        const next = prev + 1;
-        if (next > maxStep) {
-          setPlaying(false);
-          return prev;
-        }
-        onHighlightNode?.(trace[next]?.nodeId ?? null);
-        return next;
-      });
-    }, 550);
-    return () => clearInterval(id);
-  }, [playing, maxStep, trace, onHighlightNode]);
 
   return (
     <div className="mt-3 rounded border border-[#e11d48]/45 bg-[#0b0a0e]/85 p-3">
@@ -96,7 +87,11 @@ function CounterexamplePanel({
             <button
               key={id}
               type="button"
-              onClick={() => onHighlightNode?.(id)}
+              onClick={() => {
+                const matchIdx = trace.findIndex((t) => t.nodeId === id);
+                if (matchIdx >= 0) onStepChange(matchIdx);
+                onHighlightNode?.(id);
+              }}
               className="px-2 py-0.5 rounded text-[11px] font-mono bg-[#e11d48]/20 text-[#fda4af] border border-[#e11d48]/50 hover:bg-[#e11d48]/35 transition-colors"
               title="Focus offending node on blueprint"
             >
@@ -111,7 +106,7 @@ function CounterexamplePanel({
           <div className="bg-[#141219] border border-[rgba(200,162,83,0.2)] rounded p-2.5 mb-2 min-h-[54px]">
             <div className="flex items-center justify-between text-[10px] font-mono text-[#a8a093] mb-1">
               <span>
-                Step {step + 1} / {trace.length}
+                Step {clampedStep + 1} / {trace.length}
               </span>
               {current && <span>round={current.round}</span>}
             </div>
@@ -128,7 +123,7 @@ function CounterexamplePanel({
             aria-label="Counterexample trace step"
             min={0}
             max={maxStep}
-            value={step}
+            value={clampedStep}
             onChange={(e) => goTo(Number(e.target.value))}
             className="w-full accent-[#e11d48] mb-2 cursor-pointer"
           />
@@ -136,26 +131,24 @@ function CounterexamplePanel({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => goTo(step - 1)}
-              disabled={step === 0}
-              className="p-1 rounded bg-[#141219] hover:bg-[#1b1822] text-[#f3ead8] border border-[rgba(200,162,83,0.25)] disabled:opacity-30 transition-colors"
+              onClick={() => goTo(clampedStep > 0 ? clampedStep - 1 : maxStep)}
+              className="p-1 rounded bg-[#141219] hover:bg-[#1b1822] text-[#f3ead8] border border-[rgba(200,162,83,0.25)] transition-colors"
               aria-label="Previous trace step"
             >
               <ChevronLeft size={13} />
             </button>
             <button
               type="button"
-              onClick={() => setPlaying((p) => !p)}
+              onClick={onTogglePlay}
               className="p-1 rounded bg-[#141219] hover:bg-[#1b1822] text-[#c8a253] border border-[rgba(200,162,83,0.25)] transition-colors"
-              aria-label={playing ? 'Pause trace replay' : 'Play trace replay'}
+              aria-label={isPlaying ? 'Pause trace replay' : 'Play trace replay'}
             >
-              {playing ? <Pause size={13} /> : <Play size={13} />}
+              {isPlaying ? <Pause size={13} /> : <Play size={13} />}
             </button>
             <button
               type="button"
-              onClick={() => goTo(step + 1)}
-              disabled={step === maxStep}
-              className="p-1 rounded bg-[#141219] hover:bg-[#1b1822] text-[#f3ead8] border border-[rgba(200,162,83,0.25)] disabled:opacity-30 transition-colors"
+              onClick={() => goTo((clampedStep + 1) % trace.length)}
+              className="p-1 rounded bg-[#141219] hover:bg-[#1b1822] text-[#f3ead8] border border-[rgba(200,162,83,0.25)] transition-colors"
               aria-label="Next trace step"
             >
               <ChevronRight size={13} />
@@ -176,9 +169,17 @@ function CounterexamplePanel({
 
 function PropertyCard({
   result,
+  stepIndex,
+  isPlaying,
+  onStepChange,
+  onTogglePlay,
   onHighlightNode,
 }: {
   result: SerializableVerificationReport['properties'][number];
+  stepIndex: number;
+  isPlaying: boolean;
+  onStepChange: (stepIndex: number) => void;
+  onTogglePlay: () => void;
   onHighlightNode?: (nodeId: string | null) => void;
 }) {
   const hasCe =
@@ -230,7 +231,16 @@ function PropertyCard({
         </div>
       </div>
 
-      {expanded && ce && <CounterexamplePanel ce={ce} onHighlightNode={onHighlightNode} />}
+      {expanded && ce && (
+        <CounterexamplePanel
+          ce={ce}
+          stepIndex={stepIndex}
+          isPlaying={isPlaying}
+          onStepChange={onStepChange}
+          onTogglePlay={onTogglePlay}
+          onHighlightNode={onHighlightNode}
+        />
+      )}
     </div>
   );
 }
@@ -242,6 +252,10 @@ function PropertyCard({
 export function VerificationDrawer({
   report,
   loading,
+  traceStepIndex,
+  isReplayingTrace,
+  onTraceStepChange,
+  onToggleReplayTrace,
   onHighlightNode,
   onClose,
 }: VerificationDrawerProps) {
@@ -254,7 +268,7 @@ export function VerificationDrawer({
     : 0;
 
   return (
-    <aside className="max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:w-[min(21.5rem,92vw)] md:relative md:w-80 shrink-0 h-full bg-[#141219] border-l border-[rgba(200,162,83,0.3)] flex flex-col shadow-[0_0_40px_rgba(0,0,0,0.75)] z-30 overflow-hidden">
+    <aside className="max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:w-[min(21.5rem,92vw)] md:relative md:w-80 shrink-0 h-full bg-[#141219]/95 border-l border-[rgba(200,162,83,0.3)] flex flex-col shadow-[0_0_40px_rgba(0,0,0,0.75)] z-30 overflow-hidden backdrop-blur">
       {/* Ledger Header with Brass Accents */}
       <div className="brass-corners flex items-center justify-between px-4 py-3.5 border-b border-[rgba(200,162,83,0.25)] bg-[#0b0a0e]/60">
         <div className="flex items-center gap-2">
@@ -274,7 +288,7 @@ export function VerificationDrawer({
       </div>
 
       {/* Verdict & JetBrains Mono Telemetry Bar */}
-      <div className="px-4 py-3 border-b border-[rgba(200,162,83,0.2)] bg-[#141219]">
+      <div className="px-4 py-3 border-b border-[rgba(200,162,83,0.2)] bg-[#141219]/90">
         {loading ? (
           <div className="flex items-center gap-2 text-xs font-mono text-[#c8a253]">
             <Loader2 size={14} className="animate-spin shrink-0" />
@@ -320,31 +334,41 @@ export function VerificationDrawer({
       </div>
 
       {/* Structural Compiler Summary */}
-      {report && !report.compileResult.ok && (() => {
-        const errNodeId = report.compileResult.nodeId;
-        return (
-          <div className="px-4 py-2.5 border-b border-[#e11d48]/35 bg-[#e11d48]/10 text-xs text-[#fda4af] flex items-start gap-2">
-            <XCircle size={14} className="text-[#e11d48] shrink-0 mt-0.5" />
-            <div className="leading-snug">
-              <span>{report.compileResult.message}</span>
-              {errNodeId && (
-                <button
-                  type="button"
-                  onClick={() => onHighlightNode?.(errNodeId)}
-                  className="ml-1.5 font-mono underline text-[#f3ead8] hover:text-[#c8a253]"
-                >
-                  {errNodeId}
-                </button>
-              )}
+      {report &&
+        !report.compileResult.ok &&
+        (() => {
+          const errNodeId = report.compileResult.nodeId;
+          return (
+            <div className="px-4 py-2.5 border-b border-[#e11d48]/35 bg-[#e11d48]/10 text-xs text-[#fda4af] flex items-start gap-2">
+              <XCircle size={14} className="text-[#e11d48] shrink-0 mt-0.5" />
+              <div className="leading-snug">
+                <span>{report.compileResult.message}</span>
+                {errNodeId && (
+                  <button
+                    type="button"
+                    onClick={() => onHighlightNode?.(errNodeId)}
+                    className="ml-1.5 font-mono underline text-[#f3ead8] hover:text-[#c8a253]"
+                  >
+                    {errNodeId}
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        );
-      })()}
+          );
+        })()}
 
       {/* Property Invariant Cards */}
       <div className="flex-1 overflow-y-auto p-3.5 space-y-2">
         {report?.properties.map((p, i) => (
-          <PropertyCard key={i} result={p} onHighlightNode={onHighlightNode} />
+          <PropertyCard
+            key={i}
+            result={p}
+            stepIndex={traceStepIndex}
+            isPlaying={isReplayingTrace}
+            onStepChange={onTraceStepChange}
+            onTogglePlay={onToggleReplayTrace}
+            onHighlightNode={onHighlightNode}
+          />
         ))}
         {!report && !loading && (
           <p className="text-xs text-[#a8a093] text-center pt-8 font-mono">

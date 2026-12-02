@@ -1,7 +1,7 @@
 /**
  * src/client/App.tsx
- * Top-level shell: Victorian Alchemical Blueprint navigation bar + mode switch
- * between the Laboratory Editor and the Candlelit Séance Stage.
+ * Top-level shell: AmbientCandleCanvas living atmosphere + Victorian Alchemical
+ * Blueprint navigation bar + mode switch between Laboratory and Séance Stage.
  *
  * Preserves h-screen overflow-hidden + flex-1 min-h-0 so ReactFlow always
  * receives explicit pixel dimensions.
@@ -11,6 +11,7 @@ import { useState, useCallback } from 'react';
 import { FlaskConical, Volume2, VolumeX, DoorOpen, Feather, Radio } from 'lucide-react';
 import { LaboratoryEditor } from './components/LaboratoryEditor.js';
 import { PartyRoomUI } from './components/PartyRoomUI.js';
+import { AmbientCandleCanvas, type AmbientMood } from './components/AmbientCandleCanvas.js';
 import { toggleMuted } from './audio/sfx.js';
 import { getStoredPlayerName, setStoredPlayerName } from './utils/ritualUI.js';
 import type { RuleGraph } from '../shared/index.js';
@@ -24,6 +25,7 @@ export function App() {
   const [muted, setMuted] = useState(false);
   const [joinInput, setJoinInput] = useState('');
   const [playerName, setPlayerName] = useState<string>(() => getStoredPlayerName());
+  const [ambientMood, setAmbientMood] = useState<AmbientMood>('neutral');
 
   const handlePlayerNameChange = useCallback((nextName: string) => {
     setPlayerName(nextName);
@@ -37,26 +39,38 @@ export function App() {
     setPlayerName(ensured);
   }, [playerName]);
 
-  const handleSoloPlay = useCallback((graph: RuleGraph, roomCode: string) => {
-    setStoredPlayerName(playerName);
-    setView({ mode: 'room', roomCode, graph, autoStart: true });
-  }, [playerName]);
+  const handleSoloPlay = useCallback(
+    (graph: RuleGraph, roomCode: string) => {
+      setStoredPlayerName(playerName);
+      setAmbientMood('neutral');
+      setView({ mode: 'room', roomCode, graph, autoStart: true });
+    },
+    [playerName],
+  );
 
-  const handleHostMultiplayer = useCallback(async (graph: RuleGraph) => {
-    setStoredPlayerName(playerName);
-    try {
-      const res = await fetch('/api/rooms', { method: 'POST' });
-      const { roomCode } = (await res.json()) as { roomCode: string };
-      setView({ mode: 'room', roomCode, graph, autoStart: false });
-    } catch {
-      alert('Could not create room — is the server running?');
-    }
-  }, [playerName]);
+  const handleHostMultiplayer = useCallback(
+    async (graph: RuleGraph) => {
+      setStoredPlayerName(playerName);
+      try {
+        const res = await fetch('/api/rooms', { method: 'POST' });
+        const { roomCode } = (await res.json()) as { roomCode: string };
+        setAmbientMood('neutral');
+        setView({ mode: 'room', roomCode, graph, autoStart: false });
+      } catch {
+        alert('Could not create room — is the server running?');
+      }
+    },
+    [playerName],
+  );
 
-  const handleJoinRoom = useCallback((code: string) => {
-    setStoredPlayerName(playerName);
-    setView({ mode: 'room', roomCode: code.toUpperCase(), autoStart: false });
-  }, [playerName]);
+  const handleJoinRoom = useCallback(
+    (code: string) => {
+      setStoredPlayerName(playerName);
+      setAmbientMood('neutral');
+      setView({ mode: 'room', roomCode: code.toUpperCase(), autoStart: false });
+    },
+    [playerName],
+  );
 
   const handlePlayAgain = useCallback(async () => {
     if (view.mode !== 'room') return;
@@ -64,6 +78,7 @@ export function App() {
     try {
       const res = await fetch('/api/rooms', { method: 'POST' });
       const { roomCode } = (await res.json()) as { roomCode: string };
+      setAmbientMood('neutral');
       setView({
         mode: 'room',
         roomCode,
@@ -75,6 +90,11 @@ export function App() {
     }
   }, [view, playerName]);
 
+  const handleReturnToLab = useCallback(() => {
+    setAmbientMood('neutral');
+    setView({ mode: 'lab' });
+  }, []);
+
   const handleToggleMute = () => {
     const m = toggleMuted();
     setMuted(m);
@@ -82,14 +102,17 @@ export function App() {
 
   return (
     <div className="h-screen overflow-hidden bg-[#0b0a0e] text-[#f3ead8] flex flex-col relative">
+      {/* Living 60fps floating candle embers + mouse-following candlelight (pointer-events-none) */}
+      <AmbientCandleCanvas mood={ambientMood} />
+
       {/* Subtle non-interactive vellum noise overlay */}
       <div className="alchemical-grain" aria-hidden="true" />
 
       {/* Soot-black navigation bar with tarnished-brass bottom hairline */}
-      <nav className="shrink-0 flex flex-wrap items-center gap-1.5 sm:gap-3 px-2.5 sm:px-5 py-2.5 bg-[#0b0a0e]/95 border-b border-[rgba(200,162,83,0.25)] backdrop-blur z-50">
+      <nav className="shrink-0 flex flex-wrap items-center gap-1.5 sm:gap-3 px-2.5 sm:px-5 py-2.5 bg-[#0b0a0e]/92 border-b border-[rgba(200,162,83,0.25)] backdrop-blur z-50">
         <button
           type="button"
-          onClick={() => setView({ mode: 'lab' })}
+          onClick={handleReturnToLab}
           className="flex items-center gap-1.5 sm:gap-2 group focus:outline-none focus-visible:ring-1 focus-visible:ring-[#c8a253] rounded px-1 py-0.5"
         >
           <span className="w-6 h-6 sm:w-7 sm:h-7 rounded bg-[#141219] border border-[rgba(200,162,83,0.35)] flex items-center justify-center shadow-[inset_0_1px_0_rgba(243,234,216,0.08)] group-hover:border-[#c8a253] transition-colors">
@@ -145,7 +168,9 @@ export function App() {
           <input
             aria-label="Join room code"
             value={joinInput}
-            onChange={(e) => setJoinInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4))}
+            onChange={(e) =>
+              setJoinInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4))
+            }
             placeholder="JOIN"
             className="w-12 sm:w-16 px-1.5 sm:px-2 py-1 rounded bg-[#141219] border border-[rgba(200,162,83,0.25)] text-xs font-mono text-[#f3ead8] placeholder-[#a8a093]/60 focus:outline-none focus:border-[#c8a253] uppercase tracking-wider"
           />
@@ -162,8 +187,12 @@ export function App() {
         {view.mode === 'room' && (
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#34d399]/10 border border-[#34d399]/35">
             <Radio size={11} className="text-[#34d399]" />
-            <span className="text-xs font-mono font-medium text-[#f3ead8] tracking-wider">{view.roomCode}</span>
-            <span className="hidden sm:inline text-[10px] font-mono uppercase tracking-widest text-[#34d399]">live</span>
+            <span className="text-xs font-mono font-medium text-[#f3ead8] tracking-wider">
+              {view.roomCode}
+            </span>
+            <span className="hidden sm:inline text-[10px] font-mono uppercase tracking-widest text-[#34d399]">
+              live
+            </span>
           </div>
         )}
 
@@ -182,12 +211,13 @@ export function App() {
         </button>
       </nav>
 
-      {/* Main viewport — min-h-0 guarantees concrete height for ReactFlow & Séance split */}
-      <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
+      {/* Main viewport — relative z-10 sits above AmbientCandleCanvas (z-1) */}
+      <main className="relative z-10 flex-1 min-h-0 flex flex-col overflow-hidden">
         {view.mode === 'lab' ? (
           <LaboratoryEditor
             onStartSoloPlay={handleSoloPlay}
             onHostMultiplayer={handleHostMultiplayer}
+            onMoodChange={setAmbientMood}
           />
         ) : (
           <PartyRoomUI
@@ -198,7 +228,8 @@ export function App() {
             playerName={playerName}
             onPlayerNameChange={handlePlayerNameChange}
             onPlayAgain={handlePlayAgain}
-            onReturnToLab={() => setView({ mode: 'lab' })}
+            onReturnToLab={handleReturnToLab}
+            onMoodChange={setAmbientMood}
           />
         )}
       </main>
