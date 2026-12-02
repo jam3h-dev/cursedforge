@@ -1,16 +1,8 @@
 /**
- * src/client/components/LaboratoryEditor.tsx  (Task 20)
- * Gothic Arcane Laboratory — @xyflow/react canvas + preset switcher +
- * verification + deadlock injection + Solo Play hero CTA.
- *
- * Fix 2 changes:
- *  - flex-1 min-h-0 wrapper + absolute-inset ReactFlow so canvas gets pixels.
- *  - No playVerifyPassSfx() on mount (only on user-triggered clicks).
- *  - curse_gate ForgeNode: two source handles (id="pass" emerald, id="fail" crimson).
- *  - graphToFlow / flowToGraph / onConnect carry sourceHandle ↔ edge.label.
- *  - "+ Add Node" toolbar dropdown for all 6 canonical types.
- *  - InspectorPanel is now fully editable + has "Delete Node" (strips incident edges).
- *  - worker.onerror clears verifying spinner; worker.terminate() on unmount.
+ * src/client/components/LaboratoryEditor.tsx
+ * Victorian Alchemical Blueprint — @xyflow/react rule-graph canvas,
+ * clear 3-second judge toolbar hierarchy, dismissible onboarding hint,
+ * editable InspectorPanel, and off-thread formal verification.
  */
 
 import { useState, useCallback, useEffect, useRef } from 'react';
@@ -27,8 +19,24 @@ import {
   type Edge,
   type NodeProps,
   type Connection,
+  type ReactFlowInstance,
 } from '@xyflow/react';
-import { DoorOpen, ChevronDown, Plus, Trash2 } from 'lucide-react';
+import {
+  ChevronDown,
+  Plus,
+  Trash2,
+  X,
+  ShieldCheck,
+  Loader2,
+  Skull,
+  Wrench,
+  Users,
+  Ghost,
+  BookOpen,
+  Sparkles,
+  CheckCircle2,
+  AlertTriangle,
+} from 'lucide-react';
 import {
   PRESET_SEANCE_OF_SUSPECTS,
   PRESET_HEXED_BLUFF,
@@ -44,6 +52,7 @@ import { compileGraph, isCompileError, injectDeadlockMutation } from '../../engi
 import { VerificationDrawer } from './VerificationDrawer.js';
 import type { SerializableVerificationReport } from '../workers/verifier.worker.js';
 import { playVerifyPassSfx, playDeadlockSfx } from '../audio/sfx.js';
+import { cleanRitualLabel, getNodeVisualMeta } from '../utils/ritualUI.js';
 
 // ---------------------------------------------------------------------------
 // Typed node/edge aliases for @xyflow/react v13
@@ -54,23 +63,13 @@ type ForgeNode = Node<ForgeNodeData>;
 type ForgeEdge = Edge;
 
 // ---------------------------------------------------------------------------
-// Colors
+// Graph ↔ ReactFlow conversion (bidirectional sourceHandle ↔ label for curse_gate)
 // ---------------------------------------------------------------------------
 
-const NODE_TYPE_COLORS: Record<string, string> = {
-  ritual_start: '#10b981',
-  role_deal:    '#f59e0b',
-  prompt_phase: '#8b5cf6',
-  vote_tally:   '#3b82f6',
-  curse_gate:   '#ef4444',
-  verdict_end:  '#ec4899',
-};
-
-// ---------------------------------------------------------------------------
-// Graph ↔ ReactFlow conversion (with sourceHandle ↔ label for curse_gate)
-// ---------------------------------------------------------------------------
-
-function graphToFlow(graph: RuleGraph, errorNodeId?: string | null): { nodes: ForgeNode[]; edges: ForgeEdge[] } {
+function graphToFlow(
+  graph: RuleGraph,
+  errorNodeId?: string | null,
+): { nodes: ForgeNode[]; edges: ForgeEdge[] } {
   const nodes: ForgeNode[] = graph.nodes.map((n) => ({
     id: n.id,
     position: n.position,
@@ -81,16 +80,27 @@ function graphToFlow(graph: RuleGraph, errorNodeId?: string | null): { nodes: Fo
   const edges: ForgeEdge[] = graph.edges.map((e) => {
     const isPass = e.label === 'pass';
     const isFail = e.label === 'fail';
+    const stroke = isFail ? '#e11d48' : isPass ? '#34d399' : '#c8a253';
     return {
       id: e.id,
       source: e.source,
       target: e.target,
-      // Map 'pass'/'fail' label to sourceHandle so the right port is used
       sourceHandle: isPass ? 'pass' : isFail ? 'fail' : undefined,
       label: e.label,
       animated: isFail,
-      style: { stroke: isFail ? '#ef4444' : isPass ? '#10b981' : '#8b5cf6', strokeWidth: 2 },
-      labelStyle: { fill: '#a1a1aa', fontSize: 10 },
+      style: { stroke, strokeWidth: 2 },
+      labelStyle: {
+        fill: isFail ? '#fda4af' : isPass ? '#6ee7b7' : '#f3ead8',
+        fontSize: 10,
+        fontFamily: "'JetBrains Mono', monospace",
+      },
+      labelBgStyle: {
+        fill: '#141219',
+        stroke: 'rgba(200, 162, 83, 0.25)',
+        strokeWidth: 1,
+      },
+      labelBgPadding: [4, 2] as [number, number],
+      labelBgBorderRadius: 3,
     };
   });
 
@@ -101,13 +111,12 @@ function flowToGraph(baseGraph: RuleGraph, nodes: ForgeNode[], edges: ForgeEdge[
   const updatedNodes: RuleNode[] = nodes.map((n) => {
     const original = baseGraph.nodes.find((orig) => orig.id === n.id);
     if (original) return { ...original, position: n.position };
-    // Fallback for newly added nodes
     return {
       type: 'prompt_phase' as const,
       id: n.id,
       label: n.data.label,
       position: n.position,
-      prompt: 'New phase',
+      prompt: 'Speak your testimony to the circle.',
       timeoutSec: 30,
       afkPolicy: 'auto_abstain' as const,
       advancesRound: true,
@@ -115,10 +124,10 @@ function flowToGraph(baseGraph: RuleGraph, nodes: ForgeNode[], edges: ForgeEdge[
   });
 
   const updatedEdges = edges.map((e) => {
-    // Derive label from sourceHandle if present, otherwise from existing label
-    const derivedLabel = (e.sourceHandle === 'pass' || e.sourceHandle === 'fail')
-      ? (e.sourceHandle as 'pass' | 'fail')
-      : (e.label as 'pass' | 'fail' | undefined);
+    const derivedLabel =
+      e.sourceHandle === 'pass' || e.sourceHandle === 'fail'
+        ? (e.sourceHandle as 'pass' | 'fail')
+        : (e.label as 'pass' | 'fail' | undefined);
     return { id: e.id, source: e.source, target: e.target, label: derivedLabel };
   });
 
@@ -126,46 +135,104 @@ function flowToGraph(baseGraph: RuleGraph, nodes: ForgeNode[], edges: ForgeEdge[
 }
 
 // ---------------------------------------------------------------------------
-// Custom ForgeNode — curse_gate gets two source handles
+// Alchemical Ritual Node — smoked slate, brass hairline, top accent bar
 // ---------------------------------------------------------------------------
 
 function ForgeNode({ data }: NodeProps<ForgeNode>) {
-  const color = NODE_TYPE_COLORS[data.nodeType] ?? '#71717a';
+  const meta = getNodeVisualMeta(data.nodeType);
+  const NodeIcon = meta.Icon;
   const isCurseGate = data.nodeType === 'curse_gate';
+  const displayTitle = cleanRitualLabel(data.label);
 
   return (
     <div
       className={`
-        px-3 py-2 rounded-lg border text-xs font-medium min-w-[130px] text-center select-none
-        transition-all duration-300
-        ${data.isError
-          ? 'border-red-500 shadow-[0_0_12px_rgba(239,68,68,0.6)] animate-pulse bg-red-950/60 text-red-200'
-          : 'bg-zinc-900 text-zinc-100 shadow-lg'}
+        relative rounded-md border min-w-[168px] max-w-[205px] select-none overflow-visible
+        transition-colors duration-200
+        ${
+          data.isError
+            ? 'bg-[#250d15] border-[#e11d48] text-[#f3ead8] deadlock-node-pulse'
+            : 'bg-[#141219] border-[rgba(200,162,83,0.34)] hover:border-[#c8a253] text-[#f3ead8] shadow-[0_8px_22px_rgba(0,0,0,0.6)]'
+        }
       `}
-      style={{ borderColor: data.isError ? undefined : color + '80' }}
     >
-      {/* Single target handle on left */}
-      <Handle type="target" position={Position.Left}
-        style={{ background: color, border: `2px solid ${color}`, width: 8, height: 8 }} />
+      {/* Top color-coded alchemical bar */}
+      <div
+        className="h-1 w-full rounded-t-[5px]"
+        style={{ backgroundColor: data.isError ? '#e11d48' : meta.accent }}
+      />
 
-      <div className="text-[10px] opacity-60 mb-0.5" style={{ color }}>{data.nodeType}</div>
-      <div className="truncate max-w-[150px]">{data.label}</div>
+      {/* Left target port */}
+      <Handle
+        type="target"
+        position={Position.Left}
+        style={{
+          background: data.isError ? '#e11d48' : meta.accent,
+          border: '2px solid #0b0a0e',
+          width: 9,
+          height: 9,
+        }}
+      />
+
+      <div className="px-3 py-2.5">
+        <div className="flex items-center justify-between gap-2 mb-1">
+          <span
+            className="inline-flex items-center gap-1 font-mono text-[10px] tracking-tight px-1.5 py-0.5 rounded bg-[#0b0a0e]/80 border border-[rgba(200,162,83,0.18)]"
+            style={{ color: data.isError ? '#fda4af' : meta.accent }}
+          >
+            <NodeIcon size={11} />
+            {meta.badgeLabel}
+          </span>
+          {isCurseGate && (
+            <span className="font-mono text-[9px] text-[#a8a093] tracking-tighter">P/F</span>
+          )}
+        </div>
+
+        <div className="font-display font-semibold text-xs tracking-wide text-[#f3ead8] leading-snug truncate">
+          {displayTitle}
+        </div>
+      </div>
 
       {isCurseGate ? (
-        // Two labelled source handles for pass/fail
         <>
           <Handle
-            type="source" id="pass" position={Position.Right}
-            style={{ background: '#10b981', border: '2px solid #10b981', width: 8, height: 8, top: '32%' }}
+            type="source"
+            id="pass"
+            position={Position.Right}
+            title="pass branch"
+            style={{
+              background: '#34d399',
+              border: '2px solid #0b0a0e',
+              width: 9,
+              height: 9,
+              top: '32%',
+            }}
           />
           <Handle
-            type="source" id="fail" position={Position.Right}
-            style={{ background: '#ef4444', border: '2px solid #ef4444', width: 8, height: 8, top: '72%' }}
+            type="source"
+            id="fail"
+            position={Position.Right}
+            title="fail branch"
+            style={{
+              background: '#e11d48',
+              border: '2px solid #0b0a0e',
+              width: 9,
+              height: 9,
+              top: '72%',
+            }}
           />
         </>
       ) : (
-        <Handle type="source" position={Position.Right}
-          style={{ background: color, border: `2px solid ${color}`, width: 8, height: 8 }} />
+        <Handle
+          type="source"
+          position={Position.Right}
+          style={{
+            background: data.isError ? '#e11d48' : meta.accent,
+            border: '2px solid #0b0a0e',
+            width: 9,
+            height: 9,
+          }}
+        />
       )}
     </div>
   );
@@ -174,22 +241,26 @@ function ForgeNode({ data }: NodeProps<ForgeNode>) {
 const nodeTypes = { forgeNode: ForgeNode };
 
 // ---------------------------------------------------------------------------
-// Presets
+// Presets & Canonical Node Menu
 // ---------------------------------------------------------------------------
 
 const PRESETS: { label: string; graph: RuleGraph }[] = [
   { label: 'Séance of Suspects', graph: PRESET_SEANCE_OF_SUSPECTS },
-  { label: 'Hexed Bluff',        graph: PRESET_HEXED_BLUFF },
-  { label: 'Cauldron Roulette',  graph: PRESET_CAULDRON_ROULETTE },
+  { label: 'Hexed Bluff', graph: PRESET_HEXED_BLUFF },
+  { label: 'Cauldron Roulette', graph: PRESET_CAULDRON_ROULETTE },
 ];
 
 const NODE_TYPES_MENU = [
-  'ritual_start', 'role_deal', 'prompt_phase',
-  'vote_tally', 'curse_gate', 'verdict_end',
+  'ritual_start',
+  'role_deal',
+  'prompt_phase',
+  'vote_tally',
+  'curse_gate',
+  'verdict_end',
 ] as const;
 
 // ---------------------------------------------------------------------------
-// Verifier worker (module-level singleton, cleaned up on unmount)
+// Verifier Web Worker (singleton, terminated cleanly on unmount)
 // ---------------------------------------------------------------------------
 
 let _worker: Worker | null = null;
@@ -199,18 +270,27 @@ let _onError: (() => void) | null = null;
 
 function getWorker(): Worker {
   if (!_worker) {
-    _worker = new Worker(new URL('../workers/verifier.worker.ts', import.meta.url), { type: 'module' });
-    _worker.onmessage = (ev: MessageEvent<{ id: number; report: SerializableVerificationReport }>) => {
+    _worker = new Worker(new URL('../workers/verifier.worker.ts', import.meta.url), {
+      type: 'module',
+    });
+    _worker.onmessage = (
+      ev: MessageEvent<{ id: number; report: SerializableVerificationReport }>,
+    ) => {
       const cb = _callbacks.get(ev.data.id);
       cb?.(ev.data.report);
       _callbacks.delete(ev.data.id);
     };
-    _worker.onerror = () => { _onError?.(); };
+    _worker.onerror = () => {
+      _onError?.();
+    };
   }
   return _worker;
 }
 
-function runVerifier(graph: RuleGraph, numRuns: number): Promise<SerializableVerificationReport> {
+function runVerifier(
+  graph: RuleGraph,
+  numRuns: number,
+): Promise<SerializableVerificationReport> {
   return new Promise((resolve) => {
     const id = ++_pendingId;
     _callbacks.set(id, resolve);
@@ -219,7 +299,7 @@ function runVerifier(graph: RuleGraph, numRuns: number): Promise<SerializableVer
 }
 
 // ---------------------------------------------------------------------------
-// InspectorPanel — editable, with Delete Node
+// InspectorPanel — Smoked-Slate Alchemical Node Inspector (top-16 left-4 z-30)
 // ---------------------------------------------------------------------------
 
 interface InspectorPanelProps {
@@ -231,9 +311,12 @@ interface InspectorPanelProps {
 
 function InspectorPanel({ node, onClose, onUpdate, onDelete }: InspectorPanelProps) {
   const [draft, setDraft] = useState<RuleNode>(node);
+  const meta = getNodeVisualMeta(draft.type);
+  const MetaIcon = meta.Icon;
 
-  // Sync when node selection changes externally
-  useEffect(() => { setDraft(node); }, [node.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setDraft(node);
+  }, [node.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function field<K extends keyof RuleNode>(key: K, value: RuleNode[K]) {
     const updated = { ...draft, [key]: value } as RuleNode;
@@ -241,87 +324,118 @@ function InspectorPanel({ node, onClose, onUpdate, onDelete }: InspectorPanelPro
     onUpdate(updated);
   }
 
+  const inputClass =
+    'flex-1 px-2 py-1 rounded bg-[#0b0a0e] border border-[rgba(200,162,83,0.28)] text-[#f3ead8] focus:outline-none focus:border-[#c8a253] text-xs';
+
   return (
-    <div className="absolute top-16 left-4 w-76 bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl p-4 z-30 max-h-[70vh] overflow-y-auto">
-      <div className="flex items-center justify-between mb-3">
-        <div className="text-xs font-semibold text-zinc-300">{draft.type}</div>
+    <div className="brass-corners absolute top-14 left-3 sm:left-4 w-72 sm:w-80 bg-[#141219]/95 border border-[rgba(200,162,83,0.38)] rounded-lg shadow-[0_16px_40px_rgba(0,0,0,0.75)] p-4 z-30 max-h-[68vh] overflow-y-auto backdrop-blur">
+      <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[rgba(200,162,83,0.2)]">
         <div className="flex items-center gap-2">
-          <button onClick={() => onDelete(draft.id)}
-            className="p-1 rounded hover:bg-red-900/40 text-red-500 hover:text-red-300 transition-colors" title="Delete node">
+          <MetaIcon size={14} style={{ color: meta.accent }} />
+          <span className="font-mono text-xs font-medium text-[#f3ead8]">{draft.type}</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onDelete(draft.id)}
+            className="p-1 rounded hover:bg-[#e11d48]/20 text-[#e11d48] transition-colors"
+            title="Delete node and incident edges"
+          >
             <Trash2 size={13} />
           </button>
-          <button onClick={onClose} className="text-zinc-500 hover:text-zinc-300 text-lg leading-none">×</button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 rounded hover:bg-[#1b1822] text-[#a8a093] hover:text-[#f3ead8] transition-colors"
+            title="Close inspector"
+            aria-label="Close inspector"
+          >
+            <X size={14} />
+          </button>
         </div>
       </div>
 
-      <div className="space-y-2 text-xs">
-        {/* id (read-only) */}
+      <div className="space-y-2.5 text-xs">
         <div className="flex items-center gap-2">
-          <span className="text-zinc-500 w-20 shrink-0">id</span>
-          <span className="font-mono text-zinc-500 truncate">{draft.id}</span>
+          <span className="text-[#a8a093] w-20 shrink-0 font-mono text-[11px]">id</span>
+          <span className="font-mono text-[#a8a093] truncate">{draft.id}</span>
         </div>
 
-        {/* label */}
         <div className="flex items-center gap-2">
-          <span className="text-zinc-500 w-20 shrink-0">label</span>
-          <input value={draft.label}
+          <span className="text-[#a8a093] w-20 shrink-0 font-mono text-[11px]">label</span>
+          <input
+            value={draft.label}
             onChange={(e) => field('label', e.target.value)}
-            className="flex-1 px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-zinc-200 focus:outline-none focus:border-violet-500 text-xs" />
+            className={inputClass}
+          />
         </div>
 
-        {/* prompt (prompt_phase / role_deal) */}
         {'prompt' in draft && (
           <div className="flex flex-col gap-1">
-            <span className="text-zinc-500">prompt</span>
-            <textarea value={(draft as { prompt: string }).prompt}
+            <span className="text-[#a8a093] font-mono text-[11px]">prompt</span>
+            <textarea
+              value={(draft as { prompt: string }).prompt}
               onChange={(e) => field('prompt' as keyof RuleNode, e.target.value as never)}
               rows={2}
-              className="w-full px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-zinc-200 focus:outline-none focus:border-violet-500 text-xs resize-none" />
+              className="w-full px-2 py-1.5 rounded bg-[#0b0a0e] border border-[rgba(200,162,83,0.28)] text-[#f3ead8] focus:outline-none focus:border-[#c8a253] text-xs resize-none"
+            />
           </div>
         )}
 
-        {/* timeoutSec */}
         {'timeoutSec' in draft && (
           <div className="flex items-center gap-2">
-            <span className="text-zinc-500 w-20 shrink-0">timeout (s)</span>
-            <input type="number" min={5} max={120}
+            <span className="text-[#a8a093] w-20 shrink-0 font-mono text-[11px]">timeout (s)</span>
+            <input
+              type="number"
+              min={5}
+              max={120}
               value={(draft as { timeoutSec: number }).timeoutSec}
-              onChange={(e) => field('timeoutSec' as keyof RuleNode, Number(e.target.value) as never)}
-              className="w-20 px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-zinc-200 focus:outline-none focus:border-violet-500 text-xs" />
+              onChange={(e) =>
+                field('timeoutSec' as keyof RuleNode, Number(e.target.value) as never)
+              }
+              className="w-20 px-2 py-1 rounded bg-[#0b0a0e] border border-[rgba(200,162,83,0.28)] text-[#f3ead8] font-mono focus:outline-none focus:border-[#c8a253] text-xs"
+            />
           </div>
         )}
 
-        {/* afkPolicy */}
         {'afkPolicy' in draft && (
           <div className="flex items-center gap-2">
-            <span className="text-zinc-500 w-20 shrink-0">afkPolicy</span>
-            <select value={(draft as { afkPolicy: AfkPolicy }).afkPolicy}
+            <span className="text-[#a8a093] w-20 shrink-0 font-mono text-[11px]">afkPolicy</span>
+            <select
+              value={(draft as { afkPolicy: AfkPolicy }).afkPolicy}
               onChange={(e) => field('afkPolicy' as keyof RuleNode, e.target.value as never)}
-              className="flex-1 px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-zinc-200 focus:outline-none focus:border-violet-500 text-xs">
+              className={inputClass}
+            >
               <option value="auto_abstain">auto_abstain</option>
               <option value="auto_random">auto_random</option>
             </select>
           </div>
         )}
 
-        {/* advancesRound */}
         {'advancesRound' in draft && (
           <div className="flex items-center gap-2">
-            <span className="text-zinc-500 w-20 shrink-0">advancesRound</span>
-            <input type="checkbox"
+            <span className="text-[#a8a093] w-20 shrink-0 font-mono text-[11px]">advancesRnd</span>
+            <input
+              type="checkbox"
               checked={(draft as { advancesRound: boolean }).advancesRound}
-              onChange={(e) => field('advancesRound' as keyof RuleNode, e.target.checked as never)}
-              className="accent-violet-500" />
+              onChange={(e) =>
+                field('advancesRound' as keyof RuleNode, e.target.checked as never)
+              }
+              className="accent-[#c8a253]"
+            />
           </div>
         )}
 
-        {/* tieResolution */}
         {'tieResolution' in draft && (
           <div className="flex items-center gap-2">
-            <span className="text-zinc-500 w-20 shrink-0">tie</span>
-            <select value={(draft as { tieResolution: TieResolution }).tieResolution}
-              onChange={(e) => field('tieResolution' as keyof RuleNode, e.target.value as never)}
-              className="flex-1 px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-zinc-200 focus:outline-none focus:border-violet-500 text-xs">
+            <span className="text-[#a8a093] w-20 shrink-0 font-mono text-[11px]">tie</span>
+            <select
+              value={(draft as { tieResolution: TieResolution }).tieResolution}
+              onChange={(e) =>
+                field('tieResolution' as keyof RuleNode, e.target.value as never)
+              }
+              className={inputClass}
+            >
               <option value="no_elimination">no_elimination</option>
               <option value="seeded_random">seeded_random</option>
               <option value="curse_all">curse_all</option>
@@ -329,13 +443,14 @@ function InspectorPanel({ node, onClose, onUpdate, onDelete }: InspectorPanelPro
           </div>
         )}
 
-        {/* condition (curse_gate) */}
         {'condition' in draft && (
           <div className="flex items-center gap-2">
-            <span className="text-zinc-500 w-20 shrink-0">condition</span>
-            <select value={(draft as { condition: CurseCondition }).condition}
+            <span className="text-[#a8a093] w-20 shrink-0 font-mono text-[11px]">condition</span>
+            <select
+              value={(draft as { condition: CurseCondition }).condition}
               onChange={(e) => field('condition' as keyof RuleNode, e.target.value as never)}
-              className="flex-1 px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-zinc-200 focus:outline-none focus:border-violet-500 text-xs">
+              className={inputClass}
+            >
               <option value="cursed_majority">cursed_majority</option>
               <option value="cursed_any">cursed_any</option>
               <option value="cursed_none">cursed_none</option>
@@ -345,13 +460,14 @@ function InspectorPanel({ node, onClose, onUpdate, onDelete }: InspectorPanelPro
           </div>
         )}
 
-        {/* winCondition (verdict_end) */}
         {'winCondition' in draft && (
           <div className="flex items-center gap-2">
-            <span className="text-zinc-500 w-20 shrink-0">win</span>
-            <select value={(draft as { winCondition: WinCondition }).winCondition}
+            <span className="text-[#a8a093] w-20 shrink-0 font-mono text-[11px]">win</span>
+            <select
+              value={(draft as { winCondition: WinCondition }).winCondition}
               onChange={(e) => field('winCondition' as keyof RuleNode, e.target.value as never)}
-              className="flex-1 px-2 py-1 rounded bg-zinc-800 border border-zinc-700 text-zinc-200 focus:outline-none focus:border-violet-500 text-xs">
+              className={inputClass}
+            >
               <option value="cursed_win">cursed_win</option>
               <option value="innocent_win">innocent_win</option>
               <option value="highest_score">highest_score</option>
@@ -364,11 +480,10 @@ function InspectorPanel({ node, onClose, onUpdate, onDelete }: InspectorPanelPro
   );
 }
 
-// ---------------------------------------------------------------------------
-// markErrorNodes helper
-// ---------------------------------------------------------------------------
-
-function markErrorNodes(nodes: ForgeNode[], predicate: (id: string) => boolean): ForgeNode[] {
+function markErrorNodes(
+  nodes: ForgeNode[],
+  predicate: (id: string) => boolean,
+): ForgeNode[] {
   return nodes.map((n) => ({ ...n, data: { ...n.data, isError: predicate(n.id) } }));
 }
 
@@ -379,10 +494,12 @@ function markErrorNodes(nodes: ForgeNode[], predicate: (id: string) => boolean):
 interface LaboratoryEditorProps {
   onStartSoloPlay: (graph: RuleGraph, roomCode: string) => void;
   onHostMultiplayer: (graph: RuleGraph) => void;
-  onJoinRoom: (roomCode: string) => void;
 }
 
-export function LaboratoryEditor({ onStartSoloPlay, onHostMultiplayer, onJoinRoom }: LaboratoryEditorProps) {
+export function LaboratoryEditor({
+  onStartSoloPlay,
+  onHostMultiplayer,
+}: LaboratoryEditorProps) {
   const [currentGraph, setCurrentGraph] = useState<RuleGraph>(PRESET_SEANCE_OF_SUSPECTS);
   const [presetIndex, setPresetIndex] = useState(0);
   const [nodes, setNodes, onNodesChange] = useNodesState<ForgeNode>([]);
@@ -396,45 +513,68 @@ export function LaboratoryEditor({ onStartSoloPlay, onHostMultiplayer, onJoinRoo
   const [showPresetMenu, setShowPresetMenu] = useState(false);
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [soloLoading, setSoloLoading] = useState(false);
-  const [joinCode, setJoinCode] = useState('');
+  const [hintDismissed, setHintDismissed] = useState(false);
   const initRan = useRef(false);
+  const rfInstanceRef = useRef<ReactFlowInstance<ForgeNode, ForgeEdge> | null>(null);
 
-  // Wire worker error handler to clear spinner
+  const scheduleFitView = useCallback(() => {
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        void rfInstanceRef.current?.fitView({ padding: 0.14 });
+      }, 40);
+    });
+  }, []);
+
   useEffect(() => {
     _onError = () => setVerifying(false);
-    // Terminate worker on unmount to free memory
     return () => {
       _onError = null;
-      if (_worker) { _worker.terminate(); _worker = null; }
+      if (_worker) {
+        _worker.terminate();
+        _worker = null;
+      }
     };
   }, []);
 
-  const loadGraph = useCallback((graph: RuleGraph, errorNodeId?: string | null) => {
-    const { nodes: n, edges: e } = graphToFlow(graph, errorNodeId);
-    setNodes(n);
-    setEdges(e);
-    setCurrentGraph(graph);
-    setInspectorNode(null);
-  }, [setNodes, setEdges]);
+  const loadGraph = useCallback(
+    (graph: RuleGraph, errorNodeId?: string | null) => {
+      const { nodes: n, edges: e } = graphToFlow(graph, errorNodeId);
+      setNodes(n);
+      setEdges(e);
+      setCurrentGraph(graph);
+      setInspectorNode(null);
+      scheduleFitView();
+    },
+    [setNodes, setEdges, scheduleFitView],
+  );
 
-  // Fix 2: NO playVerifyPassSfx on mount — only load the canvas silently
+  // Re-frame blueprint whenever docked Proof Ledger opens/closes
+  useEffect(() => {
+    scheduleFitView();
+  }, [drawerOpen, scheduleFitView]);
+
+  // Silent initial verification on mount (no autoplay SFX before user gesture)
   useEffect(() => {
     if (initRan.current) return;
     initRan.current = true;
     loadGraph(PRESET_SEANCE_OF_SUSPECTS);
-    // Auto-open drawer and kick off verification without SFX
     setVerifying(true);
-    setDrawerOpen(true);
+    // Open docked ledger automatically on desktop; keep full canvas visible on narrow mobile
+    if (typeof window === 'undefined' || window.innerWidth >= 768) {
+      setDrawerOpen(true);
+    }
     runVerifier(PRESET_SEANCE_OF_SUSPECTS, 150).then((r) => {
       setReport(r);
       setVerifying(false);
-      // No SFX here — user hasn't interacted yet
     });
   }, [loadGraph]);
 
-  const handleHighlightNode = useCallback((id: string | null) => {
-    setNodes((ns) => markErrorNodes(ns, (nid) => id !== null && nid === id));
-  }, [setNodes]);
+  const handleHighlightNode = useCallback(
+    (id: string | null) => {
+      setNodes((ns) => markErrorNodes(ns, (nid) => id !== null && nid === id));
+    },
+    [setNodes],
+  );
 
   const handleVerify = useCallback(() => {
     const graph = flowToGraph(currentGraph, nodes, edges);
@@ -444,12 +584,12 @@ export function LaboratoryEditor({ onStartSoloPlay, onHostMultiplayer, onJoinRoo
       setReport(r);
       setVerifying(false);
       if (r.overallPassed) {
-        playVerifyPassSfx(); // user-triggered ✓
+        playVerifyPassSfx();
         setNodes((ns) => markErrorNodes(ns, () => false));
       } else {
         playDeadlockSfx();
         if (!r.compileResult.ok) {
-          const nid = (r.compileResult as { nodeId?: string }).nodeId;
+          const nid = r.compileResult.nodeId;
           if (nid) setNodes((ns) => markErrorNodes(ns, (id) => id === nid));
         }
       }
@@ -457,12 +597,20 @@ export function LaboratoryEditor({ onStartSoloPlay, onHostMultiplayer, onJoinRoo
   }, [currentGraph, nodes, edges, setNodes]);
 
   const handleInjectDeadlock = useCallback(() => {
+    setShowPresetMenu(false);
+    setShowAddMenu(false);
     if (deadlockActive) {
       if (preOrigGraph) {
-        loadGraph(preOrigGraph);
+        const restored = preOrigGraph;
+        loadGraph(restored);
         setPreOrigGraph(null);
         setDeadlockActive(false);
-        setReport(null);
+        setVerifying(true);
+        runVerifier(restored, 150).then((r) => {
+          setReport(r);
+          setVerifying(false);
+          if (r.overallPassed) playVerifyPassSfx();
+        });
       }
       return;
     }
@@ -471,7 +619,7 @@ export function LaboratoryEditor({ onStartSoloPlay, onHostMultiplayer, onJoinRoo
     const mutated = injectDeadlockMutation(graph);
     setDeadlockActive(true);
     loadGraph(mutated);
-    playDeadlockSfx(); // user-triggered ✓
+    playDeadlockSfx();
     setVerifying(true);
     setDrawerOpen(true);
     runVerifier(mutated, 50).then((r) => {
@@ -491,28 +639,38 @@ export function LaboratoryEditor({ onStartSoloPlay, onHostMultiplayer, onJoinRoo
   const handleSoloPlay = useCallback(async () => {
     const graph = flowToGraph(currentGraph, nodes, edges);
     const compiled = compileGraph(graph);
-    if (isCompileError(compiled)) { alert(`Cannot start: ${compiled.message}`); return; }
+    if (isCompileError(compiled)) {
+      alert(`Cannot start ritual: ${compiled.message}`);
+      return;
+    }
     setSoloLoading(true);
     try {
       const res = await fetch('/api/rooms', { method: 'POST' });
-      const { roomCode } = await res.json() as { roomCode: string };
+      const { roomCode } = (await res.json()) as { roomCode: string };
       onStartSoloPlay(graph, roomCode);
-    } catch { alert('Failed to create room.'); }
-    finally { setSoloLoading(false); }
+    } catch {
+      alert('Failed to create room.');
+    } finally {
+      setSoloLoading(false);
+    }
   }, [currentGraph, nodes, edges, onStartSoloPlay]);
 
-  // Fix 2: derive sourceHandle from pass/fail and colour accordingly
   const onConnect = useCallback(
     (params: Connection) => {
       const srcHandle = params.sourceHandle;
       const label: 'pass' | 'fail' | undefined =
         srcHandle === 'pass' ? 'pass' : srcHandle === 'fail' ? 'fail' : undefined;
-      const style = {
-        stroke: label === 'fail' ? '#ef4444' : label === 'pass' ? '#10b981' : '#8b5cf6',
-        strokeWidth: 2,
-      };
+      const stroke = label === 'fail' ? '#e11d48' : label === 'pass' ? '#34d399' : '#c8a253';
       setEdges((es) =>
-        addEdge({ ...params, label, animated: label === 'fail', style } as ForgeEdge, es),
+        addEdge(
+          {
+            ...params,
+            label,
+            animated: label === 'fail',
+            style: { stroke, strokeWidth: 2 },
+          } as ForgeEdge,
+          es,
+        ),
       );
     },
     [setEdges],
@@ -520,32 +678,78 @@ export function LaboratoryEditor({ onStartSoloPlay, onHostMultiplayer, onJoinRoo
 
   const handleNodeClick = useCallback(
     (_: React.MouseEvent, flowNode: ForgeNode) => {
+      setShowPresetMenu(false);
+      setShowAddMenu(false);
       const ruleNode = currentGraph.nodes.find((n) => n.id === flowNode.id);
       if (ruleNode) setInspectorNode(ruleNode);
     },
     [currentGraph],
   );
 
-  // Add a new node of the given type to the canvas
+  const handlePaneClick = useCallback(() => {
+    setShowPresetMenu(false);
+    setShowAddMenu(false);
+  }, []);
+
   const handleAddNode = useCallback(
-    (nodeType: typeof NODE_TYPES_MENU[number]) => {
+    (nodeType: (typeof NODE_TYPES_MENU)[number]) => {
       setShowAddMenu(false);
       const id = `${nodeType}-${Date.now()}`;
-      const position = { x: 200 + Math.random() * 400, y: 200 + Math.random() * 200 };
+      const position = { x: 220 + Math.random() * 360, y: 200 + Math.random() * 180 };
+      const titleMap: Record<(typeof NODE_TYPES_MENU)[number], string> = {
+        ritual_start: 'Ritual Start',
+        role_deal: 'Deal Spirit Roles',
+        prompt_phase: 'Testimony Phase',
+        vote_tally: 'Accusation Vote',
+        curse_gate: 'Curse Gate',
+        verdict_end: 'Verdict End',
+      };
+      const label = titleMap[nodeType];
       const newFlowNode: ForgeNode = {
-        id, position, type: 'forgeNode',
-        data: { label: nodeType.replace(/_/g, ' '), nodeType, isError: false },
+        id,
+        position,
+        type: 'forgeNode',
+        data: { label, nodeType, isError: false },
       };
 
-      // Build the base RuleNode stub
       let newRuleNode: RuleNode;
       switch (nodeType) {
-        case 'ritual_start': newRuleNode = { type: 'ritual_start', id, label: 'Ritual Start', position }; break;
-        case 'role_deal': newRuleNode = { type: 'role_deal', id, label: 'Role Deal', position, roles: ['Role A', 'Role B'] }; break;
-        case 'prompt_phase': newRuleNode = { type: 'prompt_phase', id, label: 'Prompt Phase', position, prompt: 'Say something.', timeoutSec: 30, afkPolicy: 'auto_abstain', advancesRound: true }; break;
-        case 'vote_tally': newRuleNode = { type: 'vote_tally', id, label: 'Vote Tally', position, tieResolution: 'no_elimination', timeoutSec: 30, afkPolicy: 'auto_abstain', advancesRound: false }; break;
-        case 'curse_gate': newRuleNode = { type: 'curse_gate', id, label: 'Curse Gate', position, condition: 'cursed_majority' }; break;
-        case 'verdict_end': newRuleNode = { type: 'verdict_end', id, label: 'Verdict End', position, winCondition: 'chaos_draw' }; break;
+        case 'ritual_start':
+          newRuleNode = { type: 'ritual_start', id, label, position };
+          break;
+        case 'role_deal':
+          newRuleNode = { type: 'role_deal', id, label, position, roles: ['Medium', 'Ghost'] };
+          break;
+        case 'prompt_phase':
+          newRuleNode = {
+            type: 'prompt_phase',
+            id,
+            label,
+            position,
+            prompt: 'Deliver your testimony to the séance circle.',
+            timeoutSec: 30,
+            afkPolicy: 'auto_abstain',
+            advancesRound: true,
+          };
+          break;
+        case 'vote_tally':
+          newRuleNode = {
+            type: 'vote_tally',
+            id,
+            label,
+            position,
+            tieResolution: 'no_elimination',
+            timeoutSec: 30,
+            afkPolicy: 'auto_abstain',
+            advancesRound: false,
+          };
+          break;
+        case 'curse_gate':
+          newRuleNode = { type: 'curse_gate', id, label, position, condition: 'cursed_majority' };
+          break;
+        case 'verdict_end':
+          newRuleNode = { type: 'verdict_end', id, label, position, winCondition: 'chaos_draw' };
+          break;
       }
 
       setNodes((ns) => [...ns, newFlowNode]);
@@ -554,144 +758,265 @@ export function LaboratoryEditor({ onStartSoloPlay, onHostMultiplayer, onJoinRoo
     [setNodes],
   );
 
-  // Inspector: update a node in both currentGraph and canvas
-  const handleInspectorUpdate = useCallback((updated: RuleNode) => {
-    setCurrentGraph((g) => ({
-      ...g,
-      nodes: g.nodes.map((n) => (n.id === updated.id ? updated : n)),
-    }));
-    setNodes((ns) =>
-      ns.map((n) =>
-        n.id === updated.id
-          ? { ...n, data: { ...n.data, label: updated.label } }
-          : n,
-      ),
-    );
-  }, [setNodes]);
+  const handleInspectorUpdate = useCallback(
+    (updated: RuleNode) => {
+      setCurrentGraph((g) => ({
+        ...g,
+        nodes: g.nodes.map((n) => (n.id === updated.id ? updated : n)),
+      }));
+      setNodes((ns) =>
+        ns.map((n) =>
+          n.id === updated.id ? { ...n, data: { ...n.data, label: updated.label } } : n,
+        ),
+      );
+    },
+    [setNodes],
+  );
 
-  // Inspector: delete a node AND its incident edges (no dangling edges)
-  const handleInspectorDelete = useCallback((nodeId: string) => {
-    setNodes((ns) => ns.filter((n) => n.id !== nodeId));
-    setEdges((es) => es.filter((e) => e.source !== nodeId && e.target !== nodeId));
-    setCurrentGraph((g) => ({
-      ...g,
-      nodes: g.nodes.filter((n) => n.id !== nodeId),
-      edges: g.edges.filter((e) => e.source !== nodeId && e.target !== nodeId),
-    }));
-    setInspectorNode(null);
-  }, [setNodes, setEdges]);
+  const handleInspectorDelete = useCallback(
+    (nodeId: string) => {
+      setNodes((ns) => ns.filter((n) => n.id !== nodeId));
+      setEdges((es) => es.filter((e) => e.source !== nodeId && e.target !== nodeId));
+      setCurrentGraph((g) => ({
+        ...g,
+        nodes: g.nodes.filter((n) => n.id !== nodeId),
+        edges: g.edges.filter((e) => e.source !== nodeId && e.target !== nodeId),
+      }));
+      setInspectorNode(null);
+    },
+    [setNodes, setEdges],
+  );
+
+  const quietUtilityBtn =
+    'flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded bg-[#141219] hover:bg-[#1b1822] text-xs sm:text-sm text-[#f3ead8] border border-[rgba(200,162,83,0.28)] hover:border-[#c8a253] transition-colors';
 
   return (
-    // Fix 2: flex-col flex-1 min-h-0 so the canvas gets explicit height
-    <div className="flex flex-col flex-1 min-h-0 bg-zinc-950">
-      {/* Toolbar — relative + z-30 so dropdown menus escape the flex row below */}
-      <div className="shrink-0 relative z-30 flex flex-wrap items-center gap-2 px-4 py-2 bg-zinc-900/80 border-b border-zinc-800 backdrop-blur">
-        {/* Preset switcher */}
+    <div className="flex flex-col flex-1 min-h-0 bg-[#0b0a0e]">
+      {/* Toolbar — relative z-30 guarantees Preset & + Add Node dropdowns (z-50) never clip */}
+      <div className="shrink-0 relative z-30 flex flex-wrap items-center gap-2 px-3 sm:px-5 py-2.5 bg-[#141219]/90 border-b border-[rgba(200,162,83,0.25)] backdrop-blur">
+        {/* Quiet Utility: Unclipped Preset Selector */}
         <div className="relative">
-          <button onClick={() => setShowPresetMenu((v) => !v)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sm text-zinc-200 border border-zinc-700 transition-colors">
-            {PRESETS[presetIndex]?.label ?? 'Preset'}<ChevronDown size={12} />
+          <button
+            type="button"
+            onClick={() => {
+              setShowPresetMenu((v) => !v);
+              setShowAddMenu(false);
+            }}
+            className={quietUtilityBtn}
+          >
+            <BookOpen size={13} className="text-[#c8a253] shrink-0" />
+            <span className="truncate max-w-[140px] sm:max-w-none">
+              {PRESETS[presetIndex]?.label ?? 'Preset'}
+            </span>
+            <ChevronDown size={13} className="text-[#a8a093] shrink-0" />
           </button>
+
           {showPresetMenu && (
-            <div className="absolute top-full left-0 mt-1 w-56 bg-zinc-800 border border-zinc-700 rounded-lg shadow-xl z-50 overflow-hidden">
+            <div className="absolute top-full left-0 mt-1.5 w-64 max-w-[calc(100vw-1.5rem)] bg-[#141219] border border-[rgba(200,162,83,0.45)] rounded-md shadow-[0_18px_40px_rgba(0,0,0,0.8)] z-50 overflow-hidden">
               {PRESETS.map((p, i) => (
-                <button key={i} onClick={() => {
-                  setPresetIndex(i); setShowPresetMenu(false);
-                  setDeadlockActive(false); setPreOrigGraph(null); setReport(null);
-                  loadGraph(p.graph);
-                }}
-                  className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${i === presetIndex ? 'bg-violet-900/40 text-violet-200' : 'text-zinc-300 hover:bg-zinc-700'}`}>
-                  {p.label}
+                <button
+                  key={p.graph.id}
+                  type="button"
+                  onClick={() => {
+                    setPresetIndex(i);
+                    setShowPresetMenu(false);
+                    setDeadlockActive(false);
+                    setPreOrigGraph(null);
+                    loadGraph(p.graph);
+                    setVerifying(true);
+                    runVerifier(p.graph, 150).then((r) => {
+                      setReport(r);
+                      setVerifying(false);
+                    });
+                  }}
+                  className={`w-full text-left px-3.5 py-2.5 border-b border-[rgba(200,162,83,0.14)] last:border-0 transition-colors ${
+                    i === presetIndex
+                      ? 'bg-[#c8a253]/15 text-[#f3ead8]'
+                      : 'text-[#f3ead8] hover:bg-[#1b1822]'
+                  }`}
+                >
+                  <div className="font-display font-semibold text-xs tracking-wide text-[#f3ead8]">
+                    {p.label}
+                  </div>
+                  <div className="text-[11px] text-[#a8a093] line-clamp-1 mt-0.5">
+                    {p.graph.tagline}
+                  </div>
                 </button>
               ))}
             </div>
           )}
         </div>
 
-        {/* Add Node */}
+        {/* Quiet Utility: + Add Node */}
         <div className="relative">
-          <button onClick={() => setShowAddMenu((v) => !v)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sm text-zinc-200 border border-zinc-700 transition-colors">
-            <Plus size={12} />Add Node
+          <button
+            type="button"
+            onClick={() => {
+              setShowAddMenu((v) => !v);
+              setShowPresetMenu(false);
+            }}
+            className={quietUtilityBtn}
+          >
+            <Plus size={13} className="text-[#c8a253]" />
+            <span>Add Node</span>
           </button>
+
           {showAddMenu && (
-            <div className="absolute top-full left-0 mt-1 w-44 bg-zinc-800 border border-zinc-700 rounded-lg shadow-xl z-50 overflow-hidden">
-              {NODE_TYPES_MENU.map((t) => (
-                <button key={t} onClick={() => handleAddNode(t)}
-                  className="w-full text-left px-4 py-2 text-xs text-zinc-300 hover:bg-zinc-700 transition-colors font-mono">
-                  {t}
-                </button>
-              ))}
+            <div className="absolute top-full left-0 mt-1.5 w-48 max-w-[calc(100vw-1.5rem)] bg-[#141219] border border-[rgba(200,162,83,0.45)] rounded-md shadow-[0_18px_40px_rgba(0,0,0,0.8)] z-50 overflow-hidden">
+              {NODE_TYPES_MENU.map((t) => {
+                const meta = getNodeVisualMeta(t);
+                const ItemIcon = meta.Icon;
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => handleAddNode(t)}
+                    className="w-full flex items-center gap-2 text-left px-3.5 py-2 text-xs text-[#f3ead8] hover:bg-[#1b1822] border-b border-[rgba(200,162,83,0.12)] last:border-0 transition-colors font-mono"
+                  >
+                    <ItemIcon size={12} style={{ color: meta.accent }} />
+                    <span>{t}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
 
-        {/* Verify */}
-        <button onClick={handleVerify} disabled={verifying}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-700 hover:bg-violet-600 disabled:opacity-50 text-sm text-white font-medium border border-violet-500 transition-colors">
-          {verifying ? 'Verifying…' : '⚡ Verify Stitch'}
+        {/* Quiet Utility: Verify Stitch */}
+        <button
+          type="button"
+          onClick={handleVerify}
+          disabled={verifying}
+          className={`${quietUtilityBtn} disabled:opacity-50`}
+        >
+          {verifying ? (
+            <Loader2 size={13} className="text-[#c8a253] animate-spin" />
+          ) : (
+            <ShieldCheck size={13} className="text-[#34d399]" />
+          )}
+          <span>{verifying ? 'Verifying…' : 'Verify Stitch'}</span>
         </button>
 
-        {/* Deadlock toggle */}
-        <button onClick={handleInjectDeadlock}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors ${deadlockActive ? 'bg-emerald-800 hover:bg-emerald-700 text-emerald-100 border-emerald-600' : 'bg-red-900/60 hover:bg-red-800/60 text-red-200 border-red-700/50'}`}>
-          {deadlockActive ? '🔧 Restore Valid Graph' : '💥 Inject Deadlock'}
+        {/* Dramatic Secondary CTA: Inject Deadlock / Restore Valid Graph */}
+        <button
+          type="button"
+          onClick={handleInjectDeadlock}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs sm:text-sm font-medium border transition-colors ${
+            deadlockActive
+              ? 'bg-[#34d399]/15 hover:bg-[#34d399]/25 text-[#6ee7b7] border-[#34d399]/70'
+              : 'bg-[#e11d48]/14 hover:bg-[#e11d48]/24 text-[#fda4af] border-[#e11d48]/75'
+          }`}
+        >
+          {deadlockActive ? (
+            <>
+              <Wrench size={13} className="text-[#34d399] shrink-0" />
+              <span>Restore Valid Graph</span>
+            </>
+          ) : (
+            <>
+              <Skull size={13} className="text-[#e11d48] shrink-0" />
+              <span>Inject Deadlock</span>
+            </>
+          )}
         </button>
 
-        <div className="flex-1" />
+        <div className="flex-1 min-w-[4px]" />
 
-        {/* Join input */}
-        <div className="flex items-center gap-1">
-          <input value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase().slice(0, 4))}
-            placeholder="ROOM"
-            className="w-16 px-2 py-1.5 rounded-lg bg-zinc-800 border border-zinc-700 text-sm font-mono text-zinc-200 placeholder-zinc-600 uppercase focus:outline-none focus:border-violet-500" />
-          <button onClick={() => { if (joinCode.length === 4) onJoinRoom(joinCode); }}
-            disabled={joinCode.length !== 4}
-            className="px-2 py-1.5 rounded-lg bg-zinc-700 hover:bg-zinc-600 disabled:opacity-30 text-sm border border-zinc-600 transition-colors">
-            <DoorOpen size={13} />
-          </button>
-        </div>
-
-        {/* Host room */}
-        <button onClick={() => onHostMultiplayer(flowToGraph(currentGraph, nodes, edges))}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-sm text-zinc-200 border border-zinc-600 transition-colors">
-          🚪 Host Room
+        {/* Quiet Utility: Host Room */}
+        <button
+          type="button"
+          onClick={() => onHostMultiplayer(flowToGraph(currentGraph, nodes, edges))}
+          className={quietUtilityBtn}
+        >
+          <Users size={13} className="text-[#c8a253]" />
+          <span>Host Room</span>
         </button>
 
-        {/* Solo Play hero CTA */}
-        <button onClick={handleSoloPlay} disabled={soloLoading}
-          className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-60 text-sm text-white font-semibold border border-emerald-500 transition-colors shadow-md shadow-emerald-900/40">
-          {soloLoading ? '…' : '👻 Solo Play + 3 Haunted Bots'}
+        {/* Primary Hero CTA: Solid Tarnished Brass (#c8a253) with Soot Black (#0b0a0e) bold text */}
+        <button
+          type="button"
+          onClick={handleSoloPlay}
+          disabled={soloLoading}
+          className="flex items-center gap-2 px-3.5 sm:px-4 py-1.5 rounded bg-[#c8a253] hover:bg-[#dfc079] disabled:opacity-60 text-xs sm:text-sm text-[#0b0a0e] font-bold border border-[#dfc079] transition-colors shadow-[0_4px_20px_rgba(200,162,83,0.28)]"
+        >
+          {soloLoading ? (
+            <Loader2 size={14} className="text-[#0b0a0e] animate-spin shrink-0" />
+          ) : (
+            <Ghost size={14} className="text-[#0b0a0e] shrink-0" />
+          )}
+          <span>{soloLoading ? 'Summoning…' : 'Solo Play + 3 Haunted Bots'}</span>
         </button>
       </div>
 
-      {/* Fix 1: horizontal flex row keeps drawer in-flow; no fixed positioning needed */}
-      <div className="flex-1 min-h-0 flex overflow-hidden">
-        {/* Canvas */}
+      {/* Horizontal flex row keeps VerificationDrawer docked in-flow on desktop */}
+      <div className="flex-1 min-h-0 flex overflow-hidden relative">
+        {/* Blueprint Canvas */}
         <div className="flex-1 min-h-0 relative">
           <div className="absolute inset-0">
             <ReactFlow<ForgeNode, ForgeEdge>
               nodes={nodes}
               edges={edges}
+              onInit={(inst) => {
+                rfInstanceRef.current = inst;
+                scheduleFitView();
+              }}
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
               onNodeClick={handleNodeClick}
+              onPaneClick={handlePaneClick}
               nodeTypes={nodeTypes}
+              minZoom={0.18}
               fitView
+              fitViewOptions={{ padding: 0.14 }}
               proOptions={{ hideAttribution: true }}
             >
-              <Background color="#27272a" gap={24} />
+              <Background color="rgba(200, 162, 83, 0.16)" gap={24} size={1.2} />
               <Controls />
             </ReactFlow>
           </div>
 
-          {/* Verification status chip */}
+          {/* Dismissible 1-Line Judge Onboarding Hint (top-center of canvas) */}
+          {!hintDismissed && (
+            <div className="absolute top-3 left-3 right-3 md:left-1/2 md:right-auto md:-translate-x-1/2 md:max-w-2xl flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#141219]/95 border border-[rgba(200,162,83,0.35)] shadow-[0_8px_24px_rgba(0,0,0,0.65)] z-20 backdrop-blur">
+              <Sparkles size={13} className="text-[#c8a253] shrink-0" />
+              <p className="text-[11px] sm:text-xs text-[#a8a093] leading-snug flex-1">
+                Click <strong className="text-[#fda4af] font-semibold">Inject Deadlock</strong> to
+                watch formal verification catch an infinite loop in &lt;100ms — or launch{' '}
+                <strong className="text-[#c8a253] font-semibold">Solo Play</strong>.
+              </p>
+              <button
+                type="button"
+                onClick={() => setHintDismissed(true)}
+                className="p-0.5 rounded-full text-[#a8a093] hover:text-[#f3ead8] hover:bg-[#1b1822] transition-colors shrink-0"
+                aria-label="Dismiss hint"
+                title="Dismiss hint"
+              >
+                <X size={13} />
+              </button>
+            </div>
+          )}
+
+          {/* Floating Verification Status Chip when drawer is closed */}
           {report && !drawerOpen && (
-            <button onClick={() => setDrawerOpen(true)}
-              className={`absolute top-3 right-3 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border z-20 ${report.overallPassed ? 'bg-emerald-900/80 border-emerald-700 text-emerald-300' : 'bg-red-900/80 border-red-700 text-red-300'}`}>
-              {report.overallPassed ? '✅' : '❌'}
-              {report.properties.filter((p) => p.passed).length}/{report.properties.length} Properties
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className={`absolute bottom-3 right-3 md:top-3 md:bottom-auto flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono font-medium border z-20 shadow-lg transition-colors ${
+                report.overallPassed
+                  ? 'bg-[#141219]/95 border-[#34d399]/55 text-[#34d399] hover:border-[#34d399]'
+                  : 'bg-[#250d15]/95 border-[#e11d48]/70 text-[#fda4af] hover:border-[#e11d48]'
+              }`}
+            >
+              {report.overallPassed ? (
+                <CheckCircle2 size={13} className="text-[#34d399]" />
+              ) : (
+                <AlertTriangle size={13} className="text-[#e11d48]" />
+              )}
+              <span>
+                {report.properties.filter((p) => p.passed).length}/{report.properties.length}{' '}
+                Properties
+              </span>
             </button>
           )}
 
@@ -705,10 +1030,11 @@ export function LaboratoryEditor({ onStartSoloPlay, onHostMultiplayer, onJoinRoo
           )}
         </div>
 
-        {/* Fix 1: Verification drawer is in-flow (not fixed), sits right of canvas */}
+        {/* Docked Verification Ledger (in-flow w-80 on desktop, slide-over inside canvas row on narrow mobile) */}
         {drawerOpen && (
           <VerificationDrawer
-            report={report} loading={verifying}
+            report={report}
+            loading={verifying}
             onHighlightNode={handleHighlightNode}
             onClose={() => setDrawerOpen(false)}
           />

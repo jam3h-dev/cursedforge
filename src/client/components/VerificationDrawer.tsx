@@ -1,17 +1,31 @@
 /**
- * src/client/components/VerificationDrawer.tsx  (Task 21)
- * Displays the VerificationReport returned by the verifier Web Worker.
+ * src/client/components/VerificationDrawer.tsx
+ * Brass Séance Ledger — Formal Verification Drawer.
  *
- * Fix 3:
- *  - Replace broken useState(() => ...) auto-play with useEffect.
- *  - PropertyCard initialises expanded=true when result is already failed,
- *    and syncs via useEffect when result.passed flips to false.
+ * Preserves & refines:
+ *  - Guarded `hasCe` check (`'summary' in result.counterexample`) so compile-skipped
+ *    properties show subtle `"skipped"` labels with zero empty counterexample boxes.
+ *  - JetBrains Mono telemetry bar (`1,050 timelines · {durationMs}ms · {reachableCount} nodes`).
+ *  - Precision crimson trace stepper with useEffect-driven auto-play.
  */
 
 import { useState, useCallback, useEffect } from 'react';
-import { CheckCircle, XCircle, AlertCircle, ChevronLeft, ChevronRight, Play, Pause } from 'lucide-react';
+import {
+  CheckCircle2,
+  XCircle,
+  MinusCircle,
+  ShieldCheck,
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  Play,
+  Pause,
+  Loader2,
+  X,
+} from 'lucide-react';
 import type { SerializableVerificationReport } from '../workers/verifier.worker.js';
 import type { TraceStep, ShrunkCounterexample } from '../../engine/verifier.js';
+import { cleanRitualLabel } from '../utils/ritualUI.js';
 
 interface VerificationDrawerProps {
   report: SerializableVerificationReport | null;
@@ -21,7 +35,7 @@ interface VerificationDrawerProps {
 }
 
 // ---------------------------------------------------------------------------
-// CounterexamplePanel
+// CounterexamplePanel — Precision Crimson Trace Stepper
 // ---------------------------------------------------------------------------
 
 function CounterexamplePanel({
@@ -47,7 +61,6 @@ function CounterexamplePanel({
     [maxStep, trace, onHighlightNode],
   );
 
-  // Fix 3: proper useEffect for auto-play (not useState)
   useEffect(() => {
     if (!playing) return;
     const id = setInterval(() => {
@@ -60,26 +73,32 @@ function CounterexamplePanel({
         onHighlightNode?.(trace[next]?.nodeId ?? null);
         return next;
       });
-    }, 600);
+    }, 550);
     return () => clearInterval(id);
   }, [playing, maxStep, trace, onHighlightNode]);
 
   return (
-    <div className="mt-3 rounded-lg border border-red-800/40 bg-red-950/20 p-3">
-      <p className="text-xs text-red-400 font-mono mb-2 leading-relaxed">{ce.summary}</p>
+    <div className="mt-3 rounded border border-[#e11d48]/45 bg-[#0b0a0e]/85 p-3">
+      <p className="text-xs text-[#fda4af] font-mono mb-2.5 leading-relaxed">{ce.summary}</p>
 
-      <div className="flex flex-wrap gap-1 mb-3">
-        <span className="text-xs text-zinc-400">Players: <span className="text-zinc-200">{ce.playerCount}</span></span>
-        <span className="text-xs text-zinc-400 ml-3">Seed: <span className="text-zinc-200 font-mono">{ce.seed}</span></span>
+      <div className="flex flex-wrap items-center gap-3 mb-2.5 text-[11px] font-mono text-[#a8a093]">
+        <span>
+          Players: <strong className="text-[#f3ead8]">{ce.playerCount}</strong>
+        </span>
+        <span>
+          Seed: <strong className="text-[#f3ead8]">{ce.seed}</strong>
+        </span>
       </div>
 
       {ce.offendingNodeIds?.length > 0 && (
-        <div className="flex flex-wrap gap-1 mb-3">
+        <div className="flex flex-wrap gap-1.5 mb-3">
           {ce.offendingNodeIds.map((id) => (
             <button
               key={id}
+              type="button"
               onClick={() => onHighlightNode?.(id)}
-              className="px-2 py-0.5 rounded text-xs font-mono bg-red-900/50 text-red-300 border border-red-700/40 hover:bg-red-800/50 transition-colors"
+              className="px-2 py-0.5 rounded text-[11px] font-mono bg-[#e11d48]/20 text-[#fda4af] border border-[#e11d48]/50 hover:bg-[#e11d48]/35 transition-colors"
+              title="Focus offending node on blueprint"
             >
               {id}
             </button>
@@ -89,37 +108,61 @@ function CounterexamplePanel({
 
       {trace.length > 0 && (
         <>
-          <div className="bg-zinc-900/60 rounded p-2 mb-2 min-h-[48px]">
-            <div className="text-xs text-zinc-500 mb-0.5">Step {step + 1} / {trace.length}</div>
+          <div className="bg-[#141219] border border-[rgba(200,162,83,0.2)] rounded p-2.5 mb-2 min-h-[54px]">
+            <div className="flex items-center justify-between text-[10px] font-mono text-[#a8a093] mb-1">
+              <span>
+                Step {step + 1} / {trace.length}
+              </span>
+              {current && <span>round={current.round}</span>}
+            </div>
             {current && (
-              <div className="text-xs font-mono">
-                <span className="text-violet-400">[{current.eventType}]</span>{' '}
-                <span className="text-zinc-200">{current.nodeLabel}</span>{' '}
-                <span className="text-zinc-500">round={current.round}</span>
+              <div className="text-xs font-mono truncate">
+                <span className="text-[#c8a253]">[{current.eventType}]</span>{' '}
+                <span className="text-[#f3ead8]">{cleanRitualLabel(current.nodeLabel)}</span>
               </div>
             )}
           </div>
 
           <input
-            type="range" min={0} max={maxStep} value={step}
+            type="range"
+            aria-label="Counterexample trace step"
+            min={0}
+            max={maxStep}
+            value={step}
             onChange={(e) => goTo(Number(e.target.value))}
-            className="w-full accent-red-500 mb-2"
+            className="w-full accent-[#e11d48] mb-2 cursor-pointer"
           />
 
-          <div className="flex items-center gap-2">
-            <button onClick={() => goTo(step - 1)} disabled={step === 0}
-              className="p-1 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-30 transition-colors">
-              <ChevronLeft size={14} />
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => goTo(step - 1)}
+              disabled={step === 0}
+              className="p-1 rounded bg-[#141219] hover:bg-[#1b1822] text-[#f3ead8] border border-[rgba(200,162,83,0.25)] disabled:opacity-30 transition-colors"
+              aria-label="Previous trace step"
+            >
+              <ChevronLeft size={13} />
             </button>
-            <button onClick={() => setPlaying((p) => !p)}
-              className="p-1 rounded bg-zinc-800 hover:bg-zinc-700 transition-colors">
-              {playing ? <Pause size={14} /> : <Play size={14} />}
+            <button
+              type="button"
+              onClick={() => setPlaying((p) => !p)}
+              className="p-1 rounded bg-[#141219] hover:bg-[#1b1822] text-[#c8a253] border border-[rgba(200,162,83,0.25)] transition-colors"
+              aria-label={playing ? 'Pause trace replay' : 'Play trace replay'}
+            >
+              {playing ? <Pause size={13} /> : <Play size={13} />}
             </button>
-            <button onClick={() => goTo(step + 1)} disabled={step === maxStep}
-              className="p-1 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-30 transition-colors">
-              <ChevronRight size={14} />
+            <button
+              type="button"
+              onClick={() => goTo(step + 1)}
+              disabled={step === maxStep}
+              className="p-1 rounded bg-[#141219] hover:bg-[#1b1822] text-[#f3ead8] border border-[rgba(200,162,83,0.25)] disabled:opacity-30 transition-colors"
+              aria-label="Next trace step"
+            >
+              <ChevronRight size={13} />
             </button>
-            <span className="text-xs text-zinc-500 ml-auto">{maxStep + 1} steps</span>
+            <span className="text-[11px] font-mono text-[#a8a093] ml-auto">
+              {maxStep + 1} steps
+            </span>
           </div>
         </>
       )}
@@ -128,7 +171,7 @@ function CounterexamplePanel({
 }
 
 // ---------------------------------------------------------------------------
-// PropertyCard
+// PropertyCard — Only auto-expands genuine ShrunkCounterexample objects
 // ---------------------------------------------------------------------------
 
 function PropertyCard({
@@ -146,116 +189,169 @@ function PropertyCard({
   const ce = hasCe ? (result.counterexample as ShrunkCounterexample) : null;
   const isSkipped = !result.passed && !hasCe && result.runs === 0;
 
-  // Fix 3: auto-expand when failing — initialise from current result, sync on change
   const [expanded, setExpanded] = useState(() => hasCe);
   useEffect(() => {
     setExpanded(hasCe);
   }, [hasCe]);
 
+  const cardTone = result.passed
+    ? 'border-[#34d399]/30 bg-[#34d399]/[0.05]'
+    : isSkipped
+      ? 'border-[rgba(200,162,83,0.16)] bg-[#0b0a0e]/45 opacity-80'
+      : 'border-[#e11d48]/55 bg-[#e11d48]/[0.09]';
+
   return (
-    <div className={`rounded-lg border p-3 transition-colors ${
-      result.passed
-        ? 'border-emerald-800/40 bg-emerald-950/20'
-        : 'border-red-800/40 bg-red-950/20'
-    }`}>
+    <div className={`rounded-md border p-3 transition-colors ${cardTone}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          {result.passed
-            ? <CheckCircle size={14} className="text-emerald-400 shrink-0" />
-            : <XCircle size={14} className="text-red-400 shrink-0" />}
-          <span className="text-xs font-medium text-zinc-200 leading-tight">{result.name}</span>
+          {result.passed ? (
+            <CheckCircle2 size={14} className="text-[#34d399] shrink-0" />
+          ) : isSkipped ? (
+            <MinusCircle size={14} className="text-[#a8a093] shrink-0" />
+          ) : (
+            <XCircle size={14} className="text-[#e11d48] shrink-0" />
+          )}
+          <span className="text-xs font-medium text-[#f3ead8] leading-snug">{result.name}</span>
         </div>
+
         <div className="flex items-center gap-2 shrink-0">
-          <span className="text-xs text-zinc-500">{isSkipped ? 'skipped' : `${result.runs} runs`}</span>
+          <span className="text-[11px] font-mono text-[#a8a093]">
+            {isSkipped ? 'skipped' : `${result.runs} runs`}
+          </span>
           {hasCe && (
-            <button onClick={() => setExpanded((e) => !e)}
-              className="text-xs text-red-400 hover:text-red-300 underline transition-colors">
+            <button
+              type="button"
+              onClick={() => setExpanded((e) => !e)}
+              className="text-[11px] font-mono text-[#fda4af] hover:text-[#f3ead8] underline transition-colors"
+            >
               {expanded ? 'hide' : 'trace'}
             </button>
           )}
         </div>
       </div>
 
-      {expanded && ce && (
-        <CounterexamplePanel ce={ce} onHighlightNode={onHighlightNode} />
-      )}
+      {expanded && ce && <CounterexamplePanel ce={ce} onHighlightNode={onHighlightNode} />}
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// VerificationDrawer
+// VerificationDrawer — Docked w-80 Brass Proof Ledger
 // ---------------------------------------------------------------------------
 
-export function VerificationDrawer({ report, loading, onHighlightNode, onClose }: VerificationDrawerProps) {
+export function VerificationDrawer({
+  report,
+  loading,
+  onHighlightNode,
+  onClose,
+}: VerificationDrawerProps) {
   const passed = report?.overallPassed ?? false;
   const passCount = report?.properties.filter((p) => p.passed).length ?? 0;
   const totalCount = report?.properties.length ?? 7;
+  const failCount = totalCount - passCount;
+  const totalTimelines = report
+    ? report.properties.reduce((sum, p) => sum + p.runs, 0)
+    : 0;
 
   return (
-    <div className="w-80 shrink-0 h-full bg-zinc-900 border-l border-zinc-800 flex flex-col shadow-2xl z-20 overflow-hidden">
-      {/* Header */}
-      <div className="flex items-center justify-between p-4 border-b border-zinc-800">
+    <aside className="max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:w-[min(21.5rem,92vw)] md:relative md:w-80 shrink-0 h-full bg-[#141219] border-l border-[rgba(200,162,83,0.3)] flex flex-col shadow-[0_0_40px_rgba(0,0,0,0.75)] z-30 overflow-hidden">
+      {/* Ledger Header with Brass Accents */}
+      <div className="brass-corners flex items-center justify-between px-4 py-3.5 border-b border-[rgba(200,162,83,0.25)] bg-[#0b0a0e]/60">
         <div className="flex items-center gap-2">
-          <AlertCircle size={16} className="text-violet-400" />
-          <span className="font-semibold text-sm text-zinc-100">Verification</span>
+          <ShieldCheck size={16} className="text-[#c8a253]" />
+          <span className="font-display font-bold text-xs tracking-widest uppercase text-[#f3ead8]">
+            Proof Ledger
+          </span>
         </div>
-        <button onClick={onClose} className="text-zinc-500 hover:text-zinc-300 transition-colors text-lg leading-none">×</button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="p-1 rounded text-[#a8a093] hover:text-[#f3ead8] hover:bg-[#1b1822] transition-colors"
+          aria-label="Close verification drawer"
+        >
+          <X size={15} />
+        </button>
       </div>
 
-      {/* Status badge */}
-      <div className="px-4 py-3 border-b border-zinc-800">
+      {/* Verdict & JetBrains Mono Telemetry Bar */}
+      <div className="px-4 py-3 border-b border-[rgba(200,162,83,0.2)] bg-[#141219]">
         {loading ? (
-          <div className="flex items-center gap-2 text-sm text-zinc-400">
-            <span className="animate-spin">⚡</span> Running {totalCount} properties…
+          <div className="flex items-center gap-2 text-xs font-mono text-[#c8a253]">
+            <Loader2 size={14} className="animate-spin shrink-0" />
+            <span>Proving {totalCount} invariants across timelines…</span>
           </div>
         ) : report ? (
-          <div className={`flex items-center gap-2 text-sm font-medium ${passed ? 'text-emerald-400' : 'text-red-400'}`}>
-            {passed
-              ? `✅ ${passCount}/${totalCount} Properties Verified`
-              : `❌ ${passCount}/${totalCount} Passed · ${totalCount - passCount} Failed`}
-            {report.durationMs > 0 && (
-              <span className="text-xs text-zinc-500 font-normal ml-auto">{report.durationMs}ms</span>
-            )}
+          <div className="space-y-1.5">
+            <div
+              className={`flex items-center gap-2 text-xs font-semibold ${
+                passed ? 'text-[#34d399]' : 'text-[#fda4af]'
+              }`}
+            >
+              {passed ? (
+                <>
+                  <CheckCircle2 size={14} className="text-[#34d399] shrink-0" />
+                  <span>
+                    {passCount}/{totalCount} Properties Verified
+                  </span>
+                </>
+              ) : (
+                <>
+                  <AlertTriangle size={14} className="text-[#e11d48] shrink-0" />
+                  <span>
+                    {passCount}/{totalCount} Passed · {failCount} Failed
+                  </span>
+                </>
+              )}
+            </div>
+
+            {/* Compact JetBrains Mono telemetry bar */}
+            <div className="font-mono text-[11px] text-[#a8a093] tracking-tight">
+              {totalTimelines.toLocaleString('en-US')} timelines · {report.durationMs}ms ·{' '}
+              {report.compileResult.ok
+                ? `${report.compileResult.reachableCount} nodes`
+                : 'compile halted'}
+            </div>
           </div>
         ) : (
-          <div className="text-sm text-zinc-500">Click "⚡ Verify Stitch" to run checks</div>
+          <div className="text-xs text-[#a8a093]">
+            Select <strong className="text-[#f3ead8]">Verify Stitch</strong> to audit invariants.
+          </div>
         )}
       </div>
 
-      {/* Compile result */}
-      {report && (
-        <div className="px-4 py-2 border-b border-zinc-800">
-          {report.compileResult.ok ? (
-            <div className="text-xs text-emerald-400">
-              ✓ Compiled · {report.compileResult.reachableCount} reachable nodes
-            </div>
-          ) : (
-            <div className="text-xs text-red-400">
-              ✗ {report.compileResult.message}
-              {!report.compileResult.ok && (report.compileResult as { nodeId?: string }).nodeId && (
+      {/* Structural Compiler Summary */}
+      {report && !report.compileResult.ok && (() => {
+        const errNodeId = report.compileResult.nodeId;
+        return (
+          <div className="px-4 py-2.5 border-b border-[#e11d48]/35 bg-[#e11d48]/10 text-xs text-[#fda4af] flex items-start gap-2">
+            <XCircle size={14} className="text-[#e11d48] shrink-0 mt-0.5" />
+            <div className="leading-snug">
+              <span>{report.compileResult.message}</span>
+              {errNodeId && (
                 <button
-                  onClick={() => onHighlightNode?.((report.compileResult as { nodeId?: string }).nodeId ?? null)}
-                  className="ml-2 font-mono underline hover:text-red-300">
-                  {(report.compileResult as { nodeId?: string }).nodeId}
+                  type="button"
+                  onClick={() => onHighlightNode?.(errNodeId)}
+                  className="ml-1.5 font-mono underline text-[#f3ead8] hover:text-[#c8a253]"
+                >
+                  {errNodeId}
                 </button>
               )}
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
-      {/* Property cards */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-2">
+      {/* Property Invariant Cards */}
+      <div className="flex-1 overflow-y-auto p-3.5 space-y-2">
         {report?.properties.map((p, i) => (
           <PropertyCard key={i} result={p} onHighlightNode={onHighlightNode} />
         ))}
         {!report && !loading && (
-          <p className="text-xs text-zinc-600 text-center pt-8">
-            No verification report yet.<br />Press ⚡ Verify Stitch above.
+          <p className="text-xs text-[#a8a093] text-center pt-8 font-mono">
+            No proof ledger generated yet.
           </p>
         )}
       </div>
-    </div>
+    </aside>
   );
 }

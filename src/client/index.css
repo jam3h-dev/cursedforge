@@ -1,9 +1,119 @@
 @import "tailwindcss";
 @import "@xyflow/react/dist/style.css";
 
-/* Gothic Arcane Laboratory — global dark scrollbars */
+@theme {
+  --font-display: 'Cinzel', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-soot: #0b0a0e;
+  --color-slate-smoke: #141219;
+  --color-ledger: #1b1822;
+  --color-parchment: #f3ead8;
+  --color-bone: #a8a093;
+  --color-brass: #c8a253;
+  --color-brass-bright: #dfc079;
+  --color-phosphor: #34d399;
+  --color-crimson-seal: #e11d48;
+}
+
+:root {
+  --cf-void: #0b0a0e;
+  --cf-slate: #141219;
+  --cf-ledger: #1b1822;
+  --cf-ink: #f3ead8;
+  --cf-bone: #a8a093;
+  --cf-brass: #c8a253;
+  --cf-brass-hairline: rgba(200, 162, 83, 0.25);
+  --cf-emerald: #34d399;
+  --cf-crimson: #e11d48;
+}
+
+html,
+body {
+  font-family: var(--font-sans);
+  background-color: var(--cf-void);
+  color: var(--cf-ink);
+}
+
+/* Subtle inline SVG fractal-noise vellum grain overlay */
+.alchemical-grain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  opacity: 0.03;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='cfNoise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23cfNoise)'/%3E%3C/svg%3E");
+}
+
+/* Victorian Alchemical Blueprint — brass corner-bracket utility */
+.brass-corners:not(.absolute):not(.fixed) {
+  position: relative;
+}
+
+.brass-corners::before,
+.brass-corners::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  pointer-events: none;
+  border-radius: 4px;
+}
+
+.brass-corners::before {
+  background:
+    linear-gradient(to right, #c8a253 10px, transparent 10px) 0 0 / 100% 1px no-repeat,
+    linear-gradient(to bottom, #c8a253 10px, transparent 10px) 0 0 / 1px 100% no-repeat,
+    linear-gradient(to left, #c8a253 10px, transparent 10px) 100% 0 / 100% 1px no-repeat,
+    linear-gradient(to bottom, #c8a253 10px, transparent 10px) 100% 0 / 1px 100% no-repeat;
+  opacity: 0.55;
+}
+
+.brass-corners::after {
+  background:
+    linear-gradient(to right, #c8a253 10px, transparent 10px) 0 100% / 100% 1px no-repeat,
+    linear-gradient(to top, #c8a253 10px, transparent 10px) 0 100% / 1px 100% no-repeat,
+    linear-gradient(to left, #c8a253 10px, transparent 10px) 100% 100% / 100% 1px no-repeat,
+    linear-gradient(to top, #c8a253 10px, transparent 10px) 100% 100% / 1px 100% no-repeat;
+  opacity: 0.55;
+}
+
+/* CSS 3D Tarot Card Flip Utilities */
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+/* Deadlock crimson pulse for offending nodes */
+@keyframes deadlockPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(225, 29, 72, 0.85), 0 0 14px rgba(225, 29, 72, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 2px rgba(225, 29, 72, 1), 0 0 24px rgba(225, 29, 72, 0.78);
+  }
+}
+
+.deadlock-node-pulse {
+  animation: deadlockPulse 1.6s ease-in-out infinite;
+}
+
+/* Global dark scrollbars — Soot & Tarnished Brass */
 * {
-  scrollbar-color: #3f3f46 #09090b;
+  scrollbar-color: rgba(200, 162, 83, 0.32) #0b0a0e;
   scrollbar-width: thin;
 }
 
@@ -13,48 +123,86 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #09090b;
+  background: #0b0a0e;
 }
 
 ::-webkit-scrollbar-thumb {
-  background-color: #3f3f46;
+  background-color: rgba(200, 162, 83, 0.32);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: #52525b;
+  background-color: rgba(200, 162, 83, 0.55);
 }
 
-/* Gothic Arcane Laboratory — custom canvas overrides */
+/* React Flow — Victorian Alchemical Blueprint overrides */
 .react-flow__background {
-  background-color: #09090b;
+  background-color: #0b0a0e;
 }
 
 .react-flow__controls {
-  background: #18181b;
-  border: 1px solid #3f3f46;
+  background: #141219;
+  border: 1px solid rgba(200, 162, 83, 0.3);
   border-radius: 8px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
 }
 
 .react-flow__controls-button {
-  background: #18181b;
-  border-bottom: 1px solid #3f3f46;
-  color: #a1a1aa;
+  background: #141219;
+  border-bottom: 1px solid rgba(200, 162, 83, 0.2);
+  color: #f3ead8;
+  fill: #f3ead8;
+}
+
+.react-flow__controls-button:last-child {
+  border-bottom: none;
 }
 
 .react-flow__controls-button:hover {
-  background: #27272a;
+  background: #1b1822;
+  color: #c8a253;
+  fill: #c8a253;
+}
+
+.react-flow__minimap {
+  background: #141219;
+  border: 1px solid rgba(200, 162, 83, 0.3);
+  border-radius: 8px;
 }
 
 .react-flow__edge-path {
-  stroke: #8b5cf6;
+  stroke: #c8a253;
+}
+
+.react-flow__edge-textbg {
+  fill: #141219;
 }
 
 .react-flow__edge.animated .react-flow__edge-path {
-  stroke-dasharray: 5;
-  animation: dashdraw 0.5s linear infinite;
+  stroke-dasharray: 6 4;
+  animation: dashdraw 0.65s linear infinite;
 }
 
 @keyframes dashdraw {
-  to { stroke-dashoffset: -10; }
+  to {
+    stroke-dashoffset: -10;
+  }
+}
+
+/* Strictly honor prefers-reduced-motion without breaking 3D card state */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .react-flow__edge.animated .react-flow__edge-path,
+  .deadlock-node-pulse {
+    animation: none !important;
+  }
 }
